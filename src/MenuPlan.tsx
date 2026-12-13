@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import './MenuPlan.css';
 
+type MealType = 'lunch' | 'lunch_type_2' | 'dinner';
+
 type Food = {
   code: string;
   name: string;
@@ -21,6 +23,7 @@ type Center = {
 type FoodOption = {
   foodCode: string;
   forecastPortions: number;
+  mealType: MealType;
 };
 
 type PlanDay = {
@@ -63,12 +66,22 @@ type MenuPlanData = {
 const FOOD_BANKS_KEY = 'atyieh_food_banks_by_project_v1';
 const CENTERS_KEY = 'atyieh_kitchen_centers_v1';
 const PLANS_KEY = 'atyieh_menu_plans_v1';
+
 const DEFAULT_PROJECT = 'ورق خودرو چهارمحال';
 
 const monthNames = [
-  'فروردین', 'اردیبهشت', 'خرداد', 'تیر',
-  'مرداد', 'شهریور', 'مهر', 'آبان',
-  'آذر', 'دی', 'بهمن', 'اسفند',
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
 ];
 
 function getPersianDate(date: Date) {
@@ -119,8 +132,16 @@ function createEmptyDays(year: number, month: number): PlanDay[] {
   return Array.from({ length: count }, (_, index) => ({
     day: index + 1,
     options: [
-      { foodCode: '', forecastPortions: 0 },
-      { foodCode: '', forecastPortions: 0 },
+      {
+        foodCode: '',
+        forecastPortions: 0,
+        mealType: 'lunch',
+      },
+      {
+        foodCode: '',
+        forecastPortions: 0,
+        mealType: 'lunch_type_2',
+      },
     ],
   }));
 }
@@ -150,6 +171,27 @@ function readPlans(): Record<string, MenuPlanData> {
   } catch {
     return {};
   }
+}
+
+function normalizeDays(days: PlanDay[]): PlanDay[] {
+  return days.map((day) => ({
+    ...day,
+    options: [
+      {
+        foodCode: day.options?.[0]?.foodCode || '',
+        forecastPortions: Number(day.options?.[0]?.forecastPortions || 0),
+        mealType: 'lunch',
+      },
+      {
+        foodCode: day.options?.[1]?.foodCode || '',
+        forecastPortions: Number(day.options?.[1]?.forecastPortions || 0),
+        mealType:
+          day.options?.[1]?.mealType === 'dinner'
+            ? 'dinner'
+            : 'lunch_type_2',
+      },
+    ],
+  }));
 }
 
 function formatNumber(value: number) {
@@ -241,7 +283,7 @@ export default function MenuPlan() {
     const savedPlan = readPlans()[planKey];
 
     if (savedPlan) {
-      setDays(savedPlan.days);
+      setDays(normalizeDays(savedPlan.days));
       setStatus(savedPlan.status);
       setCorrection(savedPlan.correction);
       setRevisionHistory(savedPlan.revisionHistory || []);
@@ -268,9 +310,41 @@ export default function MenuPlan() {
         if (index !== dayIndex) return day;
 
         const options = [...day.options];
+
         options[optionIndex] = {
           ...options[optionIndex],
           foodCode,
+        };
+
+        if (!foodCode) {
+          options[optionIndex] = {
+            ...options[optionIndex],
+            forecastPortions: 0,
+          };
+        }
+
+        return { ...day, options };
+      }),
+    );
+
+    setMessage('');
+  }
+
+  function updateMealType(
+    dayIndex: number,
+    mealType: 'lunch_type_2' | 'dinner',
+  ) {
+    if (isLocked) return;
+
+    setDays((previous) =>
+      previous.map((day, index) => {
+        if (index !== dayIndex) return day;
+
+        const options = [...day.options];
+
+        options[1] = {
+          ...options[1],
+          mealType,
         };
 
         return { ...day, options };
@@ -295,6 +369,7 @@ export default function MenuPlan() {
         if (index !== dayIndex) return day;
 
         const options = [...day.options];
+
         options[optionIndex] = {
           ...options[optionIndex],
           forecastPortions: portions,
@@ -455,7 +530,7 @@ export default function MenuPlan() {
       year: selectedYear,
       month: selectedMonth,
       status: nextStatus,
-      days,
+      days: normalizeDays(days),
       updatedAt: new Date().toISOString(),
       correction: nextCorrection,
       revisionHistory: nextHistory,
@@ -622,13 +697,20 @@ export default function MenuPlan() {
         <table className="menu-plan-table">
           <thead>
             <tr>
-              <th rowSpan={2} className="date-column">تاریخ روز</th>
-              <th colSpan={2} className="option-heading">ناهار</th>
-              <th colSpan={2} className="option-heading">ناهار نوع ۲ / شام</th>
+              <th rowSpan={2} className="date-column">
+                تاریخ روز
+              </th>
+              <th colSpan={2} className="option-heading">
+                ناهار
+              </th>
+              <th colSpan={3} className="option-heading">
+                وعده دوم
+              </th>
             </tr>
             <tr>
               <th>نام غذا</th>
               <th>پرس پیش‌بینی‌شده</th>
+              <th>نوع وعده</th>
               <th>نام غذا</th>
               <th>پرس پیش‌بینی‌شده</th>
             </tr>
@@ -641,50 +723,104 @@ export default function MenuPlan() {
                   {formatNumber(day.day)} {monthNames[selectedMonth - 1]}
                 </td>
 
-                {[0, 1].map((optionIndex) => (
-                  <>
-                    <td className="food-cell" key={`food-${optionIndex}-${day.day}`}>
-                      <select
-                        className="menu-plan-food-select"
-                        value={day.options[optionIndex].foodCode}
-                        disabled={isLocked || !selectedCenter}
-                        onChange={(event) =>
-                          updateFood(dayIndex, optionIndex, event.target.value)
-                        }
-                      >
-                        <option value="">انتخاب غذا</option>
-                        {projectFoods.map((food) => (
-                          <option key={food.code} value={food.code}>
-                            {food.name}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                <td className="food-cell">
+                  <select
+                    className="menu-plan-food-select"
+                    value={day.options[0].foodCode}
+                    disabled={isLocked || !selectedCenter}
+                    onChange={(event) =>
+                      updateFood(dayIndex, 0, event.target.value)
+                    }
+                  >
+                    <option value="">انتخاب غذا</option>
+                    {projectFoods.map((food) => (
+                      <option key={food.code} value={food.code}>
+                        {food.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
 
-                    <td className="portions-cell" key={`portions-${optionIndex}-${day.day}`}>
-                      <input
-                        className="menu-plan-portions-input"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={4}
-                        placeholder="تعداد پرس"
-                        value={
-                          day.options[optionIndex].forecastPortions === 0
-                            ? ''
-                            : day.options[optionIndex].forecastPortions
-                        }
-                        disabled={
-                          isLocked ||
-                          !selectedCenter ||
-                          day.options[optionIndex].foodCode === ''
-                        }
-                        onChange={(event) =>
-                          updatePortions(dayIndex, optionIndex, event.target.value)
-                        }
-                      />
-                    </td>
-                  </>
-                ))}
+                <td className="portions-cell">
+                  <input
+                    className="menu-plan-portions-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="تعداد پرس"
+                    value={
+                      day.options[0].forecastPortions === 0
+                        ? ''
+                        : day.options[0].forecastPortions
+                    }
+                    disabled={
+                      isLocked ||
+                      !selectedCenter ||
+                      day.options[0].foodCode === ''
+                    }
+                    onChange={(event) =>
+                      updatePortions(dayIndex, 0, event.target.value)
+                    }
+                  />
+                </td>
+
+                <td className="food-cell">
+                  <select
+                    className="menu-plan-food-select"
+                    value={day.options[1].mealType}
+                    disabled={isLocked || !selectedCenter}
+                    onChange={(event) =>
+                      updateMealType(
+                        dayIndex,
+                        event.target.value as 'lunch_type_2' | 'dinner',
+                      )
+                    }
+                  >
+                    <option value="lunch_type_2">ناهار نوع ۲</option>
+                    <option value="dinner">شام</option>
+                  </select>
+                </td>
+
+                <td className="food-cell">
+                  <select
+                    className="menu-plan-food-select"
+                    value={day.options[1].foodCode}
+                    disabled={isLocked || !selectedCenter}
+                    onChange={(event) =>
+                      updateFood(dayIndex, 1, event.target.value)
+                    }
+                  >
+                    <option value="">انتخاب غذا</option>
+                    {projectFoods.map((food) => (
+                      <option key={food.code} value={food.code}>
+                        {food.name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+
+                <td className="portions-cell">
+                  <input
+                    className="menu-plan-portions-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    placeholder="تعداد پرس"
+                    value={
+                      day.options[1].forecastPortions === 0
+                        ? ''
+                        : day.options[1].forecastPortions
+                    }
+                    disabled={
+                      isLocked ||
+                      !selectedCenter ||
+                      day.options[1].foodCode === ''
+                    }
+                    onChange={(event) =>
+                      updatePortions(dayIndex, 1, event.target.value)
+                    }
+                  />
+                </td>
               </tr>
             ))}
           </tbody>
