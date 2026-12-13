@@ -1,4 +1,4 @@
-
+```tsx
 import { useEffect, useMemo, useState } from 'react';
 import './MenuPlan.css';
 
@@ -47,6 +47,8 @@ type Correction = {
   requested_at: string;
   approved_by?: string;
   approved_at?: string;
+  rejected_by?: string;
+  rejected_at?: string;
 };
 
 type Revision = {
@@ -107,6 +109,7 @@ function getPersianParts(date: Date) {
 
 function getMonthDates(year: number, month: number): string[] {
   const dates: string[] = [];
+
   const start = Date.UTC(year + 621, 0, 1, 12);
   const end = Date.UTC(year + 622, 11, 31, 12);
 
@@ -153,7 +156,9 @@ async function apiRequest(path: string, options?: RequestInit) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.status === 'error') {
-    throw new Error(data.message || `خطای ارتباط با سرور (${response.status})`);
+    throw new Error(
+      data.message || `خطای ارتباط با سرور (${response.status})`,
+    );
   }
 
   return data;
@@ -165,7 +170,65 @@ function formatNumber(value: number) {
 
 function toFaDate(value?: string) {
   if (!value) return '—';
+
   return new Date(value).toLocaleString('fa-IR');
+}
+
+function normalizePlan(plan: any): MenuPlan | null {
+  if (!plan) return null;
+
+  return {
+    ...plan,
+    id: Number(plan.id),
+    version: Number(plan.version),
+  };
+}
+
+function normalizeCorrection(correction: any): Correction | null {
+  if (!correction) return null;
+
+  return {
+    ...correction,
+    id: Number(correction.id),
+  };
+}
+
+function normalizeRevisions(revisions: any[]): Revision[] {
+  return (revisions || []).map((revision: any) => ({
+    ...revision,
+    id: Number(revision.id),
+    revision_no: Number(revision.revision_no),
+  }));
+}
+
+function mapPlanDays(
+  year: number,
+  month: number,
+  items: any[],
+): PlanDay[] {
+  const emptyDays = createEmptyDays(year, month);
+
+  return emptyDays.map((day) => {
+    const dayItems = (items || []).filter(
+      (item: any) => String(item.plan_date).slice(0, 10) === day.date,
+    );
+
+    const options = [...day.options];
+
+    dayItems.forEach((item: any) => {
+      const index = Number(item.slot_no) - 1;
+
+      if (index >= 0 && index <= 1) {
+        options[index] = {
+          foodId: Number(item.food_id),
+          forecastPortions: Number(item.planned_portions),
+          mealType: item.meal_type as MealType,
+        };
+      }
+    });
+
+    return { ...day, options };
+  });
 }
 
 export default function MenuPlan() {
@@ -177,6 +240,7 @@ export default function MenuPlan() {
 
   const [selectedProjectId, setSelectedProjectId] = useState<number | ''>('');
   const [selectedCenterId, setSelectedCenterId] = useState<number | ''>('');
+
   const [selectedYear, setSelectedYear] = useState(currentDate.year);
   const [selectedMonth, setSelectedMonth] = useState(currentDate.month);
 
@@ -216,10 +280,11 @@ export default function MenuPlan() {
   );
 
   const isCorrectionEditing = correction?.status === 'approved';
+
   const isLocked =
     plan?.status === 'finalized' && !isCorrectionEditing;
 
-  // دریافت پروژه‌ها از دیتابیس
+  // دریافت پروژه‌ها
   useEffect(() => {
     let cancelled = false;
 
@@ -229,19 +294,29 @@ export default function MenuPlan() {
 
         if (cancelled) return;
 
-        setProjects(data.projects || []);
+        const normalizedProjects: Project[] = (
+          data.projects || []
+        ).map((p: any) => ({
+          ...p,
+          id: Number(p.id),
+        }));
 
-        if (data.projects?.length) {
-          setSelectedProjectId((previous: number | '') =>
-            previous && data.projects.some((p: Project) => p.id === previous)
+        setProjects(normalizedProjects);
+
+        if (normalizedProjects.length) {
+          setSelectedProjectId((previous) =>
+            previous &&
+            normalizedProjects.some((p) => p.id === previous)
               ? previous
-              : data.projects[0].id,
+              : normalizedProjects[0].id,
           );
         }
       } catch (error) {
         if (!cancelled) {
           setMessage(
-            error instanceof Error ? error.message : 'دریافت پروژه‌ها ناموفق بود.',
+            error instanceof Error
+              ? error.message
+              : 'دریافت پروژه‌ها ناموفق بود.',
           );
         }
       }
@@ -254,7 +329,7 @@ export default function MenuPlan() {
     };
   }, []);
 
-  // دریافت مراکز و غذاهای فعال پروژه انتخاب‌شده
+  // دریافت مراکز و غذاهای پروژه
   useEffect(() => {
     if (!selectedProjectId) {
       setCenters([]);
@@ -280,13 +355,24 @@ export default function MenuPlan() {
 
         if (cancelled) return;
 
-        const activeCenters = (centerData.centers || []).filter(
-          (center: Center) => center.is_active,
-        );
+        const activeCenters: Center[] = (
+          centerData.centers || []
+        )
+          .filter((center: any) => center.is_active)
+          .map((center: any) => ({
+            ...center,
+            id: Number(center.id),
+            project_id: Number(center.project_id),
+          }));
 
-        const activeFoods = (foodData.foods || []).filter(
-          (food: Food) => food.is_active,
-        );
+        const activeFoods: Food[] = (
+          foodData.foods || []
+        )
+          .filter((food: any) => food.is_active)
+          .map((food: any) => ({
+            ...food,
+            id: Number(food.id),
+          }));
 
         setCenters(activeCenters);
         setFoods(activeFoods);
@@ -297,7 +383,9 @@ export default function MenuPlan() {
       } catch (error) {
         if (!cancelled) {
           setMessage(
-            error instanceof Error ? error.message : 'دریافت اطلاعات پروژه ناموفق بود.',
+            error instanceof Error
+              ? error.message
+              : 'دریافت اطلاعات پروژه ناموفق بود.',
           );
         }
       } finally {
@@ -312,7 +400,7 @@ export default function MenuPlan() {
     };
   }, [selectedProjectId]);
 
-  // دریافت برنامه غذایی از دیتابیس
+  // دریافت برنامه غذایی
   useEffect(() => {
     if (!selectedProjectId || !selectedCenterId) {
       setDays(createEmptyDays(selectedYear, selectedMonth));
@@ -340,47 +428,23 @@ export default function MenuPlan() {
 
         if (cancelled) return;
 
-        const emptyDays = createEmptyDays(selectedYear, selectedMonth);
+        setPlan(normalizePlan(data.plan));
+        setCorrection(normalizeCorrection(data.correction));
+        setRevisions(normalizeRevisions(data.revisions));
 
-        if (!data.plan) {
-          setPlan(null);
-          setCorrection(null);
-          setRevisions([]);
-          setDays(emptyDays);
-          return;
-        }
-
-        setPlan(data.plan);
-
-        const loadedDays = emptyDays.map((day) => {
-          const dayItems = (data.items || []).filter(
-            (item: any) => item.plan_date === day.date,
-          );
-
-          const options = [...day.options];
-
-          dayItems.forEach((item: any) => {
-            const index = Number(item.slot_no) - 1;
-
-            if (index >= 0 && index <= 1) {
-              options[index] = {
-                foodId: Number(item.food_id),
-                forecastPortions: Number(item.planned_portions),
-                mealType: item.meal_type,
-              };
-            }
-          });
-
-          return { ...day, options };
-        });
-
-        setDays(loadedDays);
-        setCorrection(data.correction || null);
-        setRevisions(data.revisions || []);
+        setDays(
+          mapPlanDays(
+            selectedYear,
+            selectedMonth,
+            data.items || [],
+          ),
+        );
       } catch (error) {
         if (!cancelled) {
           setMessage(
-            error instanceof Error ? error.message : 'دریافت برنامه غذایی ناموفق بود.',
+            error instanceof Error
+              ? error.message
+              : 'دریافت برنامه غذایی ناموفق بود.',
           );
         }
       } finally {
@@ -400,7 +464,11 @@ export default function MenuPlan() {
     selectedMonth,
   ]);
 
-  function updateFood(dayIndex: number, optionIndex: number, value: string) {
+  function updateFood(
+    dayIndex: number,
+    optionIndex: number,
+    value: string,
+  ) {
     if (isLocked) return;
 
     setDays((previous) =>
@@ -408,6 +476,7 @@ export default function MenuPlan() {
         if (index !== dayIndex) return day;
 
         const options = [...day.options];
+
         options[optionIndex] = {
           ...options[optionIndex],
           foodId: value ? Number(value) : '',
@@ -434,7 +503,11 @@ export default function MenuPlan() {
         if (index !== dayIndex) return day;
 
         const options = [...day.options];
-        options[1] = { ...options[1], mealType };
+
+        options[1] = {
+          ...options[1],
+          mealType,
+        };
 
         return { ...day, options };
       }),
@@ -450,13 +523,16 @@ export default function MenuPlan() {
   ) {
     if (isLocked) return;
 
-    const cleaned = value.replace(/[^\d]/g, '').slice(0, 4);
+    const cleaned = value
+      .replace(/[^\d]/g, '')
+      .slice(0, 4);
 
     setDays((previous) =>
       previous.map((day, index) => {
         if (index !== dayIndex) return day;
 
         const options = [...day.options];
+
         options[optionIndex] = {
           ...options[optionIndex],
           forecastPortions: cleaned ? Number(cleaned) : 0,
@@ -483,6 +559,33 @@ export default function MenuPlan() {
     );
   }
 
+  // بارگذاری مجدد برنامه از دیتابیس
+  async function reloadCurrentPlan() {
+    if (!selectedProjectId || !selectedCenterId) return;
+
+    const query = new URLSearchParams({
+      project_id: String(selectedProjectId),
+      center_id: String(selectedCenterId),
+      year: String(selectedYear),
+      month: String(selectedMonth),
+    });
+
+    const data = await apiRequest(`/api/menu-plans?${query}`);
+
+    setPlan(normalizePlan(data.plan));
+    setCorrection(normalizeCorrection(data.correction));
+    setRevisions(normalizeRevisions(data.revisions));
+
+    setDays(
+      mapPlanDays(
+        selectedYear,
+        selectedMonth,
+        data.items || [],
+      ),
+    );
+  }
+
+  // ذخیره پیش‌نویس یا ثبت نهایی
   async function savePlan(finalize: boolean) {
     if (!selectedProjectId || !selectedCenter) {
       setMessage('ابتدا پروژه و مرکز طبخ فعال را انتخاب کن.');
@@ -526,24 +629,18 @@ export default function MenuPlan() {
     setMessage('');
 
     try {
-      // ذخیره پیش‌نویس یا محتوای اصلاح‌شده
       const saveBody: Record<string, any> = {
-        project_id: selectedProjectId,
-        center_id: selectedCenterId,
+        project_id: Number(selectedProjectId),
+        center_id: Number(selectedCenterId),
         year: selectedYear,
         month: selectedMonth,
         title: `برنامه غذایی ${monthNames[selectedMonth - 1]} ${selectedYear}`,
+        expected_version: plan ? Number(plan.version) : 0,
         items,
       };
 
-      if (plan) {
-        saveBody.expected_version = Number(plan.version);
-      } else {
-        saveBody.expected_version = 0;
-      }
-
       if (isCorrectionEditing && correction) {
-        saveBody.correction_request_id = correction.id;
+        saveBody.correction_request_id = Number(correction.id);
       }
 
       const saved = await apiRequest('/api/menu-plans', {
@@ -552,22 +649,24 @@ export default function MenuPlan() {
       });
 
       if (finalize) {
-        // ثبت نهایی و قفل برنامه
         await apiRequest(
-          `/api/menu-plans/${saved.plan_id}/finalize`,
+          `/api/menu-plans/${Number(saved.plan_id)}/finalize`,
           {
             method: 'POST',
             body: JSON.stringify({
-              expected_version: saved.version,
+              expected_version: Number(saved.version),
               finalized_by: finalizerName.trim(),
               ...(isCorrectionEditing && correction
-                ? { correction_request_id: correction.id }
+                ? {
+                    correction_request_id: Number(correction.id),
+                  }
                 : {}),
             }),
           },
         );
 
         setFinalizerName('');
+
         setMessage(
           isCorrectionEditing
             ? 'اصلاحات با موفقیت ثبت نهایی شد و برنامه دوباره قفل شد.'
@@ -584,56 +683,16 @@ export default function MenuPlan() {
       await reloadCurrentPlan();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'ذخیره برنامه ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'ذخیره برنامه ناموفق بود.',
       );
     } finally {
       setSaving(false);
     }
   }
 
-  async function reloadCurrentPlan() {
-    if (!selectedProjectId || !selectedCenterId) return;
-
-    const query = new URLSearchParams({
-      project_id: String(selectedProjectId),
-      center_id: String(selectedCenterId),
-      year: String(selectedYear),
-      month: String(selectedMonth),
-    });
-
-    const data = await apiRequest(`/api/menu-plans?${query}`);
-
-    setPlan(data.plan || null);
-    setCorrection(data.correction || null);
-    setRevisions(data.revisions || []);
-
-    const emptyDays = createEmptyDays(selectedYear, selectedMonth);
-
-    const loadedDays = emptyDays.map((day) => {
-      const dayItems = (data.items || []).filter(
-        (item: any) => item.plan_date === day.date,
-      );
-
-      const options = [...day.options];
-
-      dayItems.forEach((item: any) => {
-        const index = Number(item.slot_no) - 1;
-
-        if (index >= 0 && index <= 1) {
-          options[index] = {
-            foodId: Number(item.food_id),
-            forecastPortions: Number(item.planned_portions),
-            mealType: item.meal_type,
-          };
-        }
-      });
-
-      return { ...day, options };
-    });
-
-    setDays(loadedDays);
-  }
-
+  // ثبت درخواست اصلاح
   async function requestCorrection() {
     if (!plan) return;
 
@@ -643,6 +702,7 @@ export default function MenuPlan() {
     }
 
     setSaving(true);
+    setMessage('');
 
     try {
       const data = await apiRequest(
@@ -656,19 +716,23 @@ export default function MenuPlan() {
         },
       );
 
-      setCorrection(data.correction);
+      setCorrection(normalizeCorrection(data.correction));
       setRequesterName('');
       setRequestReason('');
+
       setMessage('درخواست اصلاح در دیتابیس ثبت شد.');
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'ثبت درخواست اصلاح ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'ثبت درخواست اصلاح ناموفق بود.',
       );
     } finally {
       setSaving(false);
     }
   }
 
+  // تأیید درخواست اصلاح
   async function approveCorrection() {
     if (!plan || !correction) return;
 
@@ -678,6 +742,7 @@ export default function MenuPlan() {
     }
 
     setSaving(true);
+    setMessage('');
 
     try {
       const data = await apiRequest(
@@ -690,12 +755,61 @@ export default function MenuPlan() {
         },
       );
 
-      setCorrection(data.correction);
+      setCorrection(normalizeCorrection(data.correction));
       setManagerName('');
-      setMessage('درخواست اصلاح تأیید شد. امکان ویرایش برنامه فعال است.');
+
+      setMessage(
+        'درخواست اصلاح تأیید شد. امکان ویرایش برنامه فعال است.',
+      );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : 'تأیید درخواست ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'تأیید درخواست ناموفق بود.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // رد درخواست اصلاح
+  async function rejectCorrection() {
+    if (!plan || !correction) return;
+
+    if (!managerName.trim()) {
+      setMessage('نام مدیر ردکننده درخواست را وارد کن.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'آیا از رد درخواست اصلاح برنامه اطمینان داری؟',
+    );
+
+    if (!confirmed) return;
+
+    setSaving(true);
+    setMessage('');
+
+    try {
+      const data = await apiRequest(
+        `/api/menu-plans/${plan.id}/corrections/${correction.id}/reject`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            rejected_by: managerName.trim(),
+          }),
+        },
+      );
+
+      setCorrection(normalizeCorrection(data.correction));
+      setManagerName('');
+
+      setMessage('درخواست اصلاح رد شد و برنامه همچنان قفل است.');
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'رد درخواست اصلاح ناموفق بود.',
       );
     } finally {
       setSaving(false);
@@ -730,7 +844,11 @@ export default function MenuPlan() {
           </p>
         </div>
 
-        <span className={`plan-status ${plan?.status === 'finalized' ? 'final' : 'draft'}`}>
+        <span
+          className={`plan-status ${
+            plan?.status === 'finalized' ? 'final' : 'draft'
+          }`}
+        >
           {statusText}
         </span>
       </div>
@@ -738,11 +856,14 @@ export default function MenuPlan() {
       <div className="menu-plan-filters">
         <div className="menu-plan-field">
           <label>پروژه</label>
+
           <select
             value={selectedProjectId}
             onChange={(event) =>
               setSelectedProjectId(
-                event.target.value ? Number(event.target.value) : '',
+                event.target.value
+                  ? Number(event.target.value)
+                  : '',
               )
             }
           >
@@ -756,16 +877,20 @@ export default function MenuPlan() {
 
         <div className="menu-plan-field">
           <label>مرکز طبخ</label>
+
           <select
             value={selectedCenterId}
             onChange={(event) =>
               setSelectedCenterId(
-                event.target.value ? Number(event.target.value) : '',
+                event.target.value
+                  ? Number(event.target.value)
+                  : '',
               )
             }
             disabled={loading || projectCenters.length === 0}
           >
             <option value="">انتخاب مرکز طبخ</option>
+
             {projectCenters.map((center) => (
               <option key={center.id} value={center.id}>
                 {center.center_name}
@@ -776,6 +901,7 @@ export default function MenuPlan() {
 
         <div className="menu-plan-field">
           <label>سال</label>
+
           <input
             type="number"
             min="1400"
@@ -789,6 +915,7 @@ export default function MenuPlan() {
 
         <div className="menu-plan-field">
           <label>ماه</label>
+
           <select
             value={selectedMonth}
             onChange={(event) =>
@@ -804,12 +931,14 @@ export default function MenuPlan() {
         </div>
       </div>
 
-      {!loading && selectedProjectId && projectCenters.length === 0 && (
-        <div className="menu-plan-notice">
-          برای پروژه انتخاب‌شده مرکز طبخ فعالی در دیتابیس پیدا نشد.
-          وضعیت مرکز را در بخش مدیریت مراکز طبخ بررسی کن.
-        </div>
-      )}
+      {!loading &&
+        selectedProjectId &&
+        projectCenters.length === 0 && (
+          <div className="menu-plan-notice">
+            برای پروژه انتخاب‌شده مرکز طبخ فعالی در دیتابیس پیدا نشد.
+            وضعیت مرکز را در بخش مدیریت مراکز طبخ بررسی کن.
+          </div>
+        )}
 
       {selectedCenter && projectFoods.length === 0 && (
         <div className="menu-plan-notice">
@@ -842,17 +971,26 @@ export default function MenuPlan() {
       </div>
 
       {loading && (
-        <div className="menu-plan-notice">در حال دریافت اطلاعات از دیتابیس...</div>
+        <div className="menu-plan-notice">
+          در حال دریافت اطلاعات از دیتابیس...
+        </div>
       )}
 
       <div className="menu-plan-table-wrapper">
         <table className="menu-plan-table">
           <thead>
             <tr>
-              <th rowSpan={2} className="date-column">تاریخ روز</th>
-              <th colSpan={2} className="option-heading">ناهار</th>
-              <th colSpan={3} className="option-heading">وعده دوم</th>
+              <th rowSpan={2} className="date-column">
+                تاریخ روز
+              </th>
+              <th colSpan={2} className="option-heading">
+                ناهار
+              </th>
+              <th colSpan={3} className="option-heading">
+                وعده دوم
+              </th>
             </tr>
+
             <tr>
               <th>نام غذا</th>
               <th>پرس پیش‌بینی‌شده</th>
@@ -879,6 +1017,7 @@ export default function MenuPlan() {
                     }
                   >
                     <option value="">انتخاب غذا</option>
+
                     {projectFoods.map((food) => (
                       <option key={food.id} value={food.id}>
                         {food.food_name}
@@ -894,9 +1033,7 @@ export default function MenuPlan() {
                     inputMode="numeric"
                     maxLength={4}
                     placeholder="تعداد پرس"
-                    value={
-                      day.options[0].forecastPortions || ''
-                    }
+                    value={day.options[0].forecastPortions || ''}
                     disabled={
                       isLocked ||
                       !selectedCenter ||
@@ -916,7 +1053,9 @@ export default function MenuPlan() {
                     onChange={(event) =>
                       updateMealType(
                         dayIndex,
-                        event.target.value as 'lunch_type_2' | 'dinner',
+                        event.target.value as
+                          | 'lunch_type_2'
+                          | 'dinner',
                       )
                     }
                   >
@@ -935,6 +1074,7 @@ export default function MenuPlan() {
                     }
                   >
                     <option value="">انتخاب غذا</option>
+
                     {projectFoods.map((food) => (
                       <option key={food.id} value={food.id}>
                         {food.food_name}
@@ -950,9 +1090,7 @@ export default function MenuPlan() {
                     inputMode="numeric"
                     maxLength={4}
                     placeholder="تعداد پرس"
-                    value={
-                      day.options[1].forecastPortions || ''
-                    }
+                    value={day.options[1].forecastPortions || ''}
                     disabled={
                       isLocked ||
                       !selectedCenter ||
@@ -970,33 +1108,45 @@ export default function MenuPlan() {
       </div>
 
       {message && (
-        <div className="menu-plan-message">{message}</div>
+        <div className="menu-plan-message">
+          {message}
+        </div>
       )}
 
+      {/* وضعیت برنامه نهایی‌شده */}
       {isLocked && plan && (
         <div className="menu-plan-locked-message">
-          <p>این برنامه نهایی شده و امکان ویرایش مستقیم آن وجود ندارد.</p>
+          <p>
+            این برنامه نهایی شده و امکان ویرایش مستقیم آن وجود ندارد.
+          </p>
 
-         {(!correction ||
-           correction.status === 'rejected' ||
-           correction.status === 'completed') && (
+          {/* ثبت درخواست جدید یا درخواست مجدد */}
+          {(!correction ||
+            correction.status === 'rejected' ||
+            correction.status === 'completed') && (
             <div className="menu-plan-correction-panel">
               <h3>درخواست اصلاح برنامه</h3>
 
               <div className="menu-plan-field">
                 <label>نام درخواست‌کننده</label>
+
                 <input
                   value={requesterName}
-                  onChange={(event) => setRequesterName(event.target.value)}
+                  onChange={(event) =>
+                    setRequesterName(event.target.value)
+                  }
                   placeholder="نام و نام خانوادگی"
                 />
               </div>
 
               <div className="menu-plan-field">
                 <label>دلیل درخواست اصلاح</label>
+
                 <textarea
                   value={requestReason}
-                  onChange={(event) => setRequestReason(event.target.value)}
+                  onChange={(event) =>
+                    setRequestReason(event.target.value)
+                  }
                   placeholder="دلیل نیاز به اصلاح برنامه را بنویس..."
                   rows={3}
                 />
@@ -1008,39 +1158,56 @@ export default function MenuPlan() {
                 onClick={requestCorrection}
                 disabled={saving}
               >
-                ثبت درخواست اصلاح
+                {saving ? 'در حال ثبت...' : 'ثبت درخواست اصلاح'}
               </button>
             </div>
           )}
 
+          {/* درخواست در انتظار تأیید */}
           {correction?.status === 'pending' && (
             <div className="menu-plan-correction-panel">
               <h3>درخواست اصلاح در انتظار تأیید مدیر پروژه</h3>
+
               <p>درخواست‌کننده: {correction.requested_by}</p>
               <p>دلیل درخواست: {correction.reason}</p>
 
               <div className="menu-plan-field">
-                <label>نام مدیر پروژه تأییدکننده</label>
+                <label>نام مدیر پروژه</label>
+
                 <input
                   value={managerName}
-                  onChange={(event) => setManagerName(event.target.value)}
+                  onChange={(event) =>
+                    setManagerName(event.target.value)
+                  }
                   placeholder="نام و نام خانوادگی مدیر پروژه"
                 />
               </div>
 
-              <button
-                type="button"
-                className="menu-plan-finalize"
-                onClick={approveCorrection}
-                disabled={saving}
-              >
-                تأیید درخواست و اجازه اصلاح
-              </button>
+              <div className="menu-plan-actions">
+                <button
+                  type="button"
+                  className="menu-plan-finalize"
+                  onClick={approveCorrection}
+                  disabled={saving}
+                >
+                  تأیید درخواست و اجازه اصلاح
+                </button>
+
+                <button
+                  type="button"
+                  className="menu-plan-save"
+                  onClick={rejectCorrection}
+                  disabled={saving}
+                >
+                  رد درخواست اصلاح
+                </button>
+              </div>
             </div>
           )}
         </div>
       )}
 
+      {/* برنامه در حال اصلاح */}
       {isCorrectionEditing && (
         <div className="menu-plan-locked-message">
           <strong>برنامه در وضعیت اصلاح قرار دارد.</strong>
@@ -1055,13 +1222,24 @@ export default function MenuPlan() {
         </div>
       )}
 
+      {correction?.status === 'rejected' && (
+        <div className="menu-plan-message">
+          درخواست اصلاح قبلی رد شده است.
+          در صورت نیاز می‌توان درخواست جدید ثبت کرد.
+          <p>ردکننده: {correction.rejected_by || '—'}</p>
+        </div>
+      )}
+
+      {/* سوابق نسخه‌ها */}
       {revisions.length > 0 && (
         <div className="menu-plan-correction-panel">
           <h3>سابقه ثبت نهایی و اصلاحات برنامه</h3>
 
           {revisions.map((revision) => (
             <div key={revision.id}>
-              <p>نسخه شماره {formatNumber(revision.revision_no)}</p>
+              <p>
+                نسخه شماره {formatNumber(revision.revision_no)}
+              </p>
               <p>دلیل: {revision.reason || '—'}</p>
               <p>درخواست‌کننده: {revision.requested_by || '—'}</p>
               <p>مدیر تأییدکننده: {revision.approved_by || '—'}</p>
@@ -1072,6 +1250,7 @@ export default function MenuPlan() {
         </div>
       )}
 
+      {/* دکمه‌های ذخیره و ثبت نهایی */}
       <div className="menu-plan-actions">
         {!isLocked && (
           <>
@@ -1081,14 +1260,21 @@ export default function MenuPlan() {
               onClick={() => savePlan(false)}
               disabled={!selectedCenter || saving || loading}
             >
-              {saving ? 'در حال ذخیره...' : isCorrectionEditing ? 'ذخیره موقت اصلاحات' : 'ذخیره پیش‌نویس'}
+              {saving
+                ? 'در حال ذخیره...'
+                : isCorrectionEditing
+                  ? 'ذخیره موقت اصلاحات'
+                  : 'ذخیره پیش‌نویس'}
             </button>
 
             <div className="menu-plan-field">
               <label>نام ثبت‌کننده نهایی</label>
+
               <input
                 value={finalizerName}
-                onChange={(event) => setFinalizerName(event.target.value)}
+                onChange={(event) =>
+                  setFinalizerName(event.target.value)
+                }
                 placeholder="نام و نام خانوادگی"
                 disabled={saving}
               />
@@ -1100,7 +1286,11 @@ export default function MenuPlan() {
               onClick={() => savePlan(true)}
               disabled={!selectedCenter || saving || loading}
             >
-              {saving ? 'در حال ثبت...' : isCorrectionEditing ? 'ثبت نهایی اصلاحات' : 'ثبت نهایی برنامه'}
+              {saving
+                ? 'در حال ثبت...'
+                : isCorrectionEditing
+                  ? 'ثبت نهایی اصلاحات'
+                  : 'ثبت نهایی برنامه'}
             </button>
           </>
         )}
@@ -1108,3 +1298,4 @@ export default function MenuPlan() {
     </div>
   );
 }
+```
