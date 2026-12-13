@@ -553,7 +553,7 @@ export default function MenuPlan() {
 
       if (finalize) {
         // ثبت نهایی و قفل برنامه
-        const finalized = await apiRequest(
+        await apiRequest(
           `/api/menu-plans/${saved.plan_id}/finalize`,
           {
             method: 'POST',
@@ -977,7 +977,9 @@ export default function MenuPlan() {
         <div className="menu-plan-locked-message">
           <p>این برنامه نهایی شده و امکان ویرایش مستقیم آن وجود ندارد.</p>
 
-          {!correction && (
+         {(!correction ||
+           correction.status === 'rejected' ||
+           correction.status === 'completed') && (
             <div className="menu-plan-correction-panel">
               <h3>درخواست اصلاح برنامه</h3>
 
