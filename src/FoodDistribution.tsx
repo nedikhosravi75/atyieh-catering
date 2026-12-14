@@ -130,7 +130,7 @@ export default function FoodDistribution() {
 
   // فقط پروژه‌های تعریف‌شده در تنظیمات مرکزی
   const projects = ALLOWED_PROJECTS;
-
+  console.log('FOOD DISTRIBUTION PROJECTS:', projects);
   const [projectId, setProjectId] = useState<number>(
     ALLOWED_PROJECTS[0]?.id ?? 1,
   );
