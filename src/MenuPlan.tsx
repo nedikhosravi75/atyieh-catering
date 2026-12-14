@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
+import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
 import './MenuPlan.css';
 
 const API = 'https://atyieh-food-api-v2.weblines.ir';
@@ -239,7 +240,7 @@ function normalizeProjects(projects: any[]): Project[] {
     .filter(
       (project: Project) =>
         Number.isFinite(project.id) &&
-        project.id > 0 &&
+        ALLOWED_PROJECT_IDS.includes(project.id) &&
         Boolean(project.project_name),
     );
 }
@@ -346,8 +347,7 @@ export default function MenuPlan() {
   const isLocked =
     plan?.status === 'finalized' && !isCorrectionEditing;
 
-  // دریافت فهرست پروژه‌ها
-  // نمایش پروژه‌ها مستقل از وضعیت دریافت مراکز است.
+  // دریافت فقط پروژه‌های مجاز
   useEffect(() => {
     let cancelled = false;
 
@@ -356,26 +356,27 @@ export default function MenuPlan() {
         setMessage('');
 
         const data = await apiRequest('/api/projects');
+
         if (cancelled) return;
 
-        const allProjects = normalizeProjects(data.projects || []);
+        const allowedProjects = normalizeProjects(data.projects || []);
 
-        setProjects(allProjects);
+        setProjects(allowedProjects);
 
-        if (allProjects.length > 0) {
+        if (allowedProjects.length > 0) {
           setSelectedProjectId((previous) => {
-            const previousExists = allProjects.some(
+            const previousExists = allowedProjects.some(
               (project) => project.id === previous,
             );
 
-            return previousExists ? previous : allProjects[0].id;
+            return previousExists ? previous : allowedProjects[0].id;
           });
         } else {
           setSelectedProjectId('');
           setSelectedCenterId('');
           setCenters([]);
           setFoods([]);
-          setMessage('هیچ پروژه فعالی در سامانه ثبت نشده است.');
+          setMessage('هیچ‌یک از پروژه‌های مجاز در سامانه فعال نیست.');
         }
       } catch (error) {
         if (!cancelled) {
@@ -396,6 +397,7 @@ export default function MenuPlan() {
   }, []);
 
   // دریافت مراکز و غذاهای پروژه انتخاب‌شده
+  // فقط مراکز تعریف‌شده در تنظیمات مرکزی مجاز هستند.
   useEffect(() => {
     if (!selectedProjectId) {
       setCenters([]);
@@ -404,15 +406,23 @@ export default function MenuPlan() {
       return;
     }
 
+    const projectId = Number(selectedProjectId);
+    const allowedProject = getAllowedProject(projectId);
+
+    if (!allowedProject) {
+      setCenters([]);
+      setFoods([]);
+      setSelectedCenterId('');
+      setMessage('پروژه انتخاب‌شده در فهرست پروژه‌های مجاز قرار ندارد.');
+      return;
+    }
+
     let cancelled = false;
 
     async function loadProjectData() {
-      const projectId = Number(selectedProjectId);
-
       setLoading(true);
       setMessage('');
 
-      // پاک‌سازی اطلاعات پروژه قبلی
       setCenters([]);
       setFoods([]);
       setSelectedCenterId('');
@@ -424,14 +434,16 @@ export default function MenuPlan() {
 
       if (cancelled) return;
 
-      // پردازش مراکز
+      // پردازش مراکز مجاز
       if (centerResult.status === 'fulfilled') {
         const centerData = centerResult.value;
 
         const activeCenters = normalizeCenters(
           centerData.centers || [],
         ).filter(
-          (center) => center.project_id === projectId,
+          (center) =>
+            center.project_id === projectId &&
+            allowedProject.centerIds.includes(center.id),
         );
 
         setCenters(activeCenters);
@@ -440,7 +452,7 @@ export default function MenuPlan() {
           setSelectedCenterId(activeCenters[0].id);
         } else {
           setMessage(
-            'برای پروژه انتخاب‌شده مرکز طبخ فعالی در دیتابیس پیدا نشد.',
+            'برای پروژه انتخاب‌شده، هیچ‌یک از مراکز طبخ مجاز فعال نیست.',
           );
         }
       } else {
@@ -458,7 +470,7 @@ export default function MenuPlan() {
         );
       }
 
-      // پردازش غذاها مستقل از مراکز
+      // دریافت غذاهای پروژه مجاز
       if (foodResult.status === 'fulfilled') {
         const foodData = foodResult.value;
         setFoods(normalizeFoods(foodData.foods || []));
@@ -894,7 +906,7 @@ export default function MenuPlan() {
       setMessage(
         error instanceof Error
           ? error.message
-          : 'رد درخواست اصلاح ناموفق بود.',
+          : 'رد درخواست ناموفق بود.',
       );
     } finally {
       setSaving(false);
@@ -1022,7 +1034,7 @@ export default function MenuPlan() {
         selectedProjectId &&
         projectCenters.length === 0 && (
           <div className="menu-plan-notice">
-            برای پروژه انتخاب‌شده مرکز طبخ فعالی در دیتابیس پیدا نشد.
+            برای پروژه انتخاب‌شده مرکز طبخ مجاز و فعالی در دیتابیس پیدا نشد.
             وضعیت مرکز را در بخش مدیریت مراکز طبخ بررسی کن.
           </div>
         )}
