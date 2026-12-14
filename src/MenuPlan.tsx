@@ -1,4 +1,4 @@
-```tsx
+
 import { useEffect, useMemo, useState } from 'react';
 import './MenuPlan.css';
 
@@ -231,6 +231,35 @@ function mapPlanDays(
   });
 }
 
+// تبدیل پاسخ API پروژه‌ها به ساختار استاندارد
+function normalizeProjects(projects: any[]): Project[] {
+  return (projects || [])
+    .map((project: any) => ({
+      ...project,
+      id: Number(project.id),
+    }))
+    .filter((project: Project) =>
+      Number.isFinite(project.id) && project.id > 0,
+    );
+}
+
+// تبدیل پاسخ API مراکز به ساختار استاندارد
+function normalizeCenters(centers: any[]): Center[] {
+  return (centers || [])
+    .map((center: any) => ({
+      ...center,
+      id: Number(center.id),
+      project_id: Number(center.project_id),
+      is_active: center.is_active === true ||
+        center.is_active === 'true',
+    }))
+    .filter((center: Center) =>
+      Number.isFinite(center.id) &&
+      Number.isFinite(center.project_id) &&
+      center.is_active,
+    );
+}
+
 export default function MenuPlan() {
   const currentDate = useMemo(() => currentPersianDate(), []);
 
@@ -266,16 +295,25 @@ export default function MenuPlan() {
   );
 
   const selectedCenter = centers.find(
-    (c) => c.id === selectedCenterId && c.is_active,
+    (c) =>
+      c.id === selectedCenterId &&
+      c.project_id === selectedProjectId &&
+      c.is_active,
   );
 
+  // فقط مراکز فعال پروژه انتخاب‌شده
   const projectCenters = useMemo(
-    () => centers.filter((c) => c.is_active),
-    [centers],
+    () =>
+      centers.filter(
+        (center) =>
+          center.is_active &&
+          center.project_id === selectedProjectId,
+      ),
+    [centers, selectedProjectId],
   );
 
   const projectFoods = useMemo(
-    () => foods.filter((f) => f.is_active),
+    () => foods.filter((food) => food.is_active),
     [foods],
   );
 
@@ -284,31 +322,86 @@ export default function MenuPlan() {
   const isLocked =
     plan?.status === 'finalized' && !isCorrectionEditing;
 
-  // دریافت پروژه‌ها
+  // ==========================================
+  // دریافت پروژه‌ها و فیلتر پروژه‌های دارای مرکز فعال
+  // ==========================================
   useEffect(() => {
     let cancelled = false;
 
     async function loadProjects() {
       try {
+        setMessage('');
+
         const data = await apiRequest('/api/projects');
 
         if (cancelled) return;
 
-        const normalizedProjects: Project[] = (
-          data.projects || []
-        ).map((p: any) => ({
-          ...p,
-          id: Number(p.id),
-        }));
+        const allProjects = normalizeProjects(data.projects || []);
 
-        setProjects(normalizedProjects);
+        // برای هر پروژه، مراکز فعال آن جداگانه بررسی می‌شود.
+        const projectChecks = await Promise.allSettled(
+          allProjects.map(async (project) => {
+            const centerData = await apiRequest(
+              `/api/projects/${project.id}/centers`,
+            );
 
-        if (normalizedProjects.length) {
+            const activeCenters = normalizeCenters(
+              centerData.centers || [],
+            );
+
+            return {
+              project,
+              hasActiveCenter: activeCenters.some(
+                (center) => center.project_id === project.id,
+              ),
+            };
+          }),
+        );
+
+        if (cancelled) return;
+
+        const projectsWithCenters = projectChecks
+          .filter(
+            (
+              result,
+            ): result is PromiseFulfilledResult<{
+              project: Project;
+              hasActiveCenter: boolean;
+            }> => result.status === 'fulfilled',
+          )
+          .filter((result) => result.value.hasActiveCenter)
+          .map((result) => result.value.project);
+
+        setProjects(projectsWithCenters);
+
+        if (projectsWithCenters.length > 0) {
           setSelectedProjectId((previous) =>
             previous &&
-            normalizedProjects.some((p) => p.id === previous)
+            projectsWithCenters.some(
+              (project) => project.id === previous,
+            )
               ? previous
-              : normalizedProjects[0].id,
+              : projectsWithCenters[0].id,
+          );
+        } else {
+          setSelectedProjectId('');
+          setSelectedCenterId('');
+          setCenters([]);
+          setFoods([]);
+          setMessage(
+            'هیچ پروژه‌ای با مرکز طبخ فعال پیدا نشد.',
+          );
+        }
+
+        // اگر دریافت مراکز بعضی پروژه‌ها ناموفق باشد،
+        // سایر پروژه‌های دارای مرکز همچنان نمایش داده می‌شوند.
+        if (
+          projectChecks.some(
+            (result) => result.status === 'rejected',
+          )
+        ) {
+          console.warn(
+            'بررسی مراکز بعضی پروژه‌ها ناموفق بود.',
           );
         }
       } catch (error) {
@@ -329,7 +422,9 @@ export default function MenuPlan() {
     };
   }, []);
 
-  // دریافت مراکز و غذاهای پروژه
+  // ==========================================
+  // دریافت مراکز پروژه انتخاب‌شده
+  // ==========================================
   useEffect(() => {
     if (!selectedProjectId) {
       setCenters([]);
@@ -343,53 +438,92 @@ export default function MenuPlan() {
     async function loadProjectData() {
       setLoading(true);
       setMessage('');
+
+      // پاک کردن اطلاعات پروژه قبلی
       setSelectedCenterId('');
       setCenters([]);
       setFoods([]);
 
+      // دریافت مراکز مستقل از غذاها
       try {
-        const [centerData, foodData] = await Promise.all([
-          apiRequest(`/api/projects/${selectedProjectId}/centers`),
-          apiRequest(`/api/projects/${selectedProjectId}/foods`),
-        ]);
+        const centerData = await apiRequest(
+          `/api/projects/${selectedProjectId}/centers`,
+        );
 
         if (cancelled) return;
 
-        const activeCenters: Center[] = (
-          centerData.centers || []
-        )
-          .filter((center: any) => center.is_active)
-          .map((center: any) => ({
-            ...center,
-            id: Number(center.id),
-            project_id: Number(center.project_id),
-          }));
+        const activeCenters = normalizeCenters(
+          centerData.centers || [],
+        ).filter(
+          (center) =>
+            center.project_id === Number(selectedProjectId),
+        );
+
+        setCenters(activeCenters);
+
+        if (activeCenters.length > 0) {
+          setSelectedCenterId(activeCenters[0].id);
+        } else {
+          setMessage(
+            'برای پروژه انتخاب‌شده مرکز طبخ فعالی پیدا نشد.',
+          );
+        }
+      } catch (error) {
+        if (cancelled) return;
+
+        setCenters([]);
+        setSelectedCenterId('');
+
+        setMessage(
+          error instanceof Error
+            ? `دریافت مراکز ناموفق بود: ${error.message}`
+            : 'دریافت مراکز پروژه ناموفق بود.',
+        );
+      }
+
+      if (cancelled) return;
+
+      // دریافت غذاها مستقل از مراکز
+      try {
+        const foodData = await apiRequest(
+          `/api/projects/${selectedProjectId}/foods`,
+        );
+
+        if (cancelled) return;
 
         const activeFoods: Food[] = (
           foodData.foods || []
         )
-          .filter((food: any) => food.is_active)
+          .filter(
+            (food: any) =>
+              food.is_active === true ||
+              food.is_active === 'true',
+          )
           .map((food: any) => ({
             ...food,
             id: Number(food.id),
           }));
 
-        setCenters(activeCenters);
         setFoods(activeFoods);
-
-        if (activeCenters.length) {
-          setSelectedCenterId(activeCenters[0].id);
-        }
       } catch (error) {
-        if (!cancelled) {
-          setMessage(
+        if (cancelled) return;
+
+        setFoods([]);
+
+        setMessage((previous) => {
+          const foodError =
             error instanceof Error
               ? error.message
-              : 'دریافت اطلاعات پروژه ناموفق بود.',
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+              : 'خطای دریافت غذاها';
+
+          return previous
+            ? `${previous} | دریافت غذاها ناموفق بود: ${foodError}`
+            : `دریافت غذاها ناموفق بود: ${foodError}`;
+        });
+      }
+
+      if (!cancelled) {
+        setLoading(false);
       }
     }
 
@@ -400,7 +534,9 @@ export default function MenuPlan() {
     };
   }, [selectedProjectId]);
 
+  // ==========================================
   // دریافت برنامه غذایی
+  // ==========================================
   useEffect(() => {
     if (!selectedProjectId || !selectedCenterId) {
       setDays(createEmptyDays(selectedYear, selectedMonth));
@@ -867,6 +1003,8 @@ export default function MenuPlan() {
               )
             }
           >
+            <option value="">انتخاب پروژه</option>
+
             {projects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.project_name}
@@ -1298,4 +1436,3 @@ export default function MenuPlan() {
     </div>
   );
 }
-```
