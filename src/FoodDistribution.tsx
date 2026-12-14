@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DateObject from 'react-date-object';
 import persian from 'react-date-object/calendars/persian';
 import persian_fa from 'react-date-object/locales/persian_fa';
+import { ALLOWED_PROJECTS } from './projectConfig';
 import './FoodDistribution.css';
 import PersianDatePicker from './PersianDatePicker';
 
@@ -123,7 +124,60 @@ export default function FoodDistribution() {
     readJSON(CENTERS_KEY, []),
   );
 
-  const [project, setProject] = useState(DEFAULT_PROJECT);
+  const [records, setRecords] = useState<DistributionRecord[]>(() =>
+    readJSON(DISTRIBUTIONS_KEY, []),
+  );
+
+  // فقط پروژه‌های تعریف‌شده در تنظیمات مرکزی
+  const projects = ALLOWED_PROJECTS;
+
+  const [projectId, setProjectId] = useState<number>(
+    ALLOWED_PROJECTS[0]?.id ?? 1,
+  );
+
+  const selectedProjectConfig = projects.find(
+    (item) => item.id === projectId,
+  );
+
+  // بازیابی نام قدیمی پروژه برای حفظ ارتباط با اطلاعات LocalStorage
+  const projectStorageName = useMemo(() => {
+    if (!selectedProjectConfig) return DEFAULT_PROJECT;
+
+    if (selectedProjectConfig.id === 1) {
+      return DEFAULT_PROJECT;
+    }
+
+    const allowedCenterIds = selectedProjectConfig.centerIds;
+
+    const existingRecord = records.find(
+      (record) =>
+        allowedCenterIds.includes(Number(record.centerId)) &&
+        Boolean(record.project),
+    );
+
+    if (existingRecord) {
+      return existingRecord.project;
+    }
+
+    const existingCenter = centers.find(
+      (center) =>
+        allowedCenterIds.includes(Number(center.id)) &&
+        Boolean(center.project),
+    );
+
+    if (existingCenter) {
+      return existingCenter.project;
+    }
+
+    if (foodBanks[selectedProjectConfig.name]) {
+      return selectedProjectConfig.name;
+    }
+
+    return selectedProjectConfig.name;
+  }, [selectedProjectConfig, records, centers, foodBanks]);
+
+  const project = projectStorageName;
+
   const [centerId, setCenterId] = useState<number | ''>('');
 
   const [distributionDate, setDistributionDate] = useState(
@@ -133,27 +187,20 @@ export default function FoodDistribution() {
   const [registeredBy, setRegisteredBy] = useState('');
   const [rows, setRows] = useState<DistributionRow[]>([]);
 
-  const [records, setRecords] = useState<DistributionRecord[]>(() =>
-    readJSON(DISTRIBUTIONS_KEY, []),
-  );
-
   const [newFoodCode, setNewFoodCode] = useState('');
   const [newFoodReason, setNewFoodReason] = useState('');
   const [message, setMessage] = useState('');
 
-  const projects = useMemo(() => {
-    const names = new Set<string>([
-      DEFAULT_PROJECT,
-      ...Object.keys(foodBanks),
-      ...centers.map((center) => center.project),
-    ]);
+  // مراکز فقط با شناسه‌های مجاز پروژه انتخاب‌شده نمایش داده می‌شوند.
+  const projectCenters = useMemo(() => {
+    if (!selectedProjectConfig) return [];
 
-    return Array.from(names).filter(Boolean);
-  }, [foodBanks, centers]);
-
-  const projectCenters = centers.filter(
-    (center) => center.project === project && center.active,
-  );
+    return centers.filter(
+      (center) =>
+        selectedProjectConfig.centerIds.includes(Number(center.id)) &&
+        center.active,
+    );
+  }, [centers, selectedProjectConfig]);
 
   const projectFoods = (foodBanks[project] || []).filter(
     (food) => food.active,
@@ -188,12 +235,12 @@ export default function FoodDistribution() {
     return difference >= 0 && difference <= 7;
   })();
 
-  // انتخاب مرکز فعال متناسب با پروژه
+  // انتخاب مرکز فعال و مجاز متناسب با پروژه
   useEffect(() => {
     if (!projectCenters.some((center) => center.id === centerId)) {
       setCenterId(projectCenters[0]?.id ?? '');
     }
-  }, [project, centers, centerId]);
+  }, [projectId, projectCenters, centerId]);
 
   // بارگذاری رکورد توزیع یا برنامه غذایی همان روز
   useEffect(() => {
@@ -260,32 +307,30 @@ export default function FoodDistribution() {
     centerId,
   ]);
 
-  
-function updateActual(foodCode: string, value: string) {
-  if (isLocked) return;
+  function updateActual(foodCode: string, value: string) {
+    if (isLocked) return;
 
-  const cleaned = value
-    .replace(/[۰-۹]/g, (digit) =>
-      String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)),
-    )
-    .replace(/[٠-٩]/g, (digit) =>
-      String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)),
-    )
-    .replace(/[^\d]/g, '')
-    .slice(0, 4);
+    const cleaned = value
+      .replace(/[۰-۹]/g, (digit) =>
+        String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)),
+      )
+      .replace(/[٠-٩]/g, (digit) =>
+        String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)),
+      )
+      .replace(/[^\d]/g, '')
+      .slice(0, 4);
 
-  setRows((previous) =>
-    previous.map((row) =>
-      row.foodCode === foodCode
-        ? {
-            ...row,
-            actualPortions: cleaned === '' ? 0 : Number(cleaned),
-          }
-        : row,
-    ),
-  );
-}
-
+    setRows((previous) =>
+      previous.map((row) =>
+        row.foodCode === foodCode
+          ? {
+              ...row,
+              actualPortions: cleaned === '' ? 0 : Number(cleaned),
+            }
+          : row,
+      ),
+    );
+  }
 
   function addFood() {
     if (isLocked) return;
@@ -415,10 +460,10 @@ function updateActual(foodCode: string, value: string) {
       <div className="distribution-header">
         <div className="distribution-brand">
           <img
-             src="/atyieh-logo.png?v=1"
-             alt="لوگوی آتیه تعاون سپاهان"
-             className="distribution-logo"
-           />
+            src="/atyieh-logo.png?v=1"
+            alt="لوگوی آتیه تعاون سپاهان"
+            className="distribution-logo"
+          />
 
           <div className="distribution-brand-text">
             <h2>شرکت آتیه تعاون سپاهان</h2>
@@ -444,15 +489,15 @@ function updateActual(foodCode: string, value: string) {
         <div className="distribution-field">
           <label>پروژه</label>
           <select
-            value={project}
+            value={projectId}
             onChange={(event) => {
-              setProject(event.target.value);
+              setProjectId(Number(event.target.value));
               setCenterId('');
             }}
           >
             {projects.map((item) => (
-              <option key={item} value={item}>
-                {item}
+              <option key={item.id} value={item.id}>
+                {item.name}
               </option>
             ))}
           </select>
@@ -512,7 +557,7 @@ function updateActual(foodCode: string, value: string) {
 
       {!selectedCenter && (
         <div className="distribution-notice">
-          برای این پروژه مرکز طبخ فعال ثبت نشده است.
+          برای این پروژه مرکز طبخ مجاز و فعالی ثبت نشده است.
         </div>
       )}
 
