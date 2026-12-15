@@ -830,7 +830,11 @@ export default function FoodDistribution() {
           در حال دریافت اطلاعات از دیتابیس...
         </div>
       )}
-
+{message && (
+  <div className="distribution-message">
+    {message}
+  </div>
+)}
       {!isLoading && !selectedCenter && (
         <div className="distribution-notice">
           برای این پروژه مرکز طبخ مجاز و فعالی ثبت نشده است.
