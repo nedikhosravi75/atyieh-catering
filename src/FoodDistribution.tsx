@@ -10,6 +10,27 @@ import PersianDatePicker from './PersianDatePicker';
 const API = 'https://atyieh-food-api-v2.weblines.ir';
 const TOLERANCE_PERCENT = 15;
 
+const KNOWN_CENTERS: Center[] = [
+  {
+    id: 1,
+    code: 'CTR-002',
+    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۲ (تاراز)',
+    active: true,
+  },
+  {
+    id: 2,
+    code: 'CTR-001',
+    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۱',
+    active: true,
+  },
+  {
+    id: 3,
+    code: 'CTR-003',
+    name: 'مرکز طبخ و توزیع غذا فولاد سفید دشت چهارمحال و بختیاری',
+    active: true,
+  },
+];
+
 type MealType = 'lunch' | 'lunch_type_2' | 'dinner';
 
 type Food = {
@@ -314,7 +335,11 @@ export default function FoodDistribution() {
           const rawCenters = centersResult.value;
           const normalized = normalizeCenters(rawCenters);
 
-          setCenters(normalized);
+          setCenters(KNOWN_CENTERS.filter(center =>
+  (selectedProjectConfig?.centerIds ?? [])
+    .map(Number)
+    .includes(center.id)
+));
 
           if (normalized.length === 0) {
             centerError =
