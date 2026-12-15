@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
 import './MenuPlan.css';
 
@@ -67,6 +67,12 @@ type MenuPlan = {
   version: number;
   status: 'draft' | 'finalized';
 };
+
+const MEAL_TYPES: MealType[] = [
+  'lunch',
+  'lunch_type_2',
+  'dinner',
+];
 
 const monthNames = [
   'فروردین', 'اردیبهشت', 'خرداد', 'تیر',
@@ -141,6 +147,11 @@ function createEmptyDays(year: number, month: number): PlanDay[] {
         forecastPortions: 0,
         mealType: 'lunch_type_2',
       },
+      {
+        foodId: '',
+        forecastPortions: 0,
+        mealType: 'dinner',
+      },
     ],
   }));
 }
@@ -210,19 +221,32 @@ function mapPlanDays(
 
   return emptyDays.map((day) => {
     const dayItems = (items || []).filter(
-      (item: any) => String(item.plan_date).slice(0, 10) === day.date,
+      (item: any) =>
+        String(item.plan_date).slice(0, 10) === day.date,
     );
 
     const options = [...day.options];
 
     dayItems.forEach((item: any) => {
-      const index = Number(item.slot_no) - 1;
+      const mealType = item.meal_type as MealType;
 
-      if (index >= 0 && index <= 1) {
+      let index = MEAL_TYPES.indexOf(mealType);
+
+      // سازگاری با اطلاعات قبلی
+      // در صورت نبودن meal_type معتبر، از slot_no استفاده می‌شود.
+      if (index === -1) {
+        const slotIndex = Number(item.slot_no) - 1;
+
+        if (slotIndex >= 0 && slotIndex <= 2) {
+          index = slotIndex;
+        }
+      }
+
+      if (index >= 0 && index <= 2) {
         options[index] = {
           foodId: Number(item.food_id),
           forecastPortions: Number(item.planned_portions),
-          mealType: item.meal_type as MealType,
+          mealType: MEAL_TYPES[index],
         };
       }
     });
@@ -397,7 +421,6 @@ export default function MenuPlan() {
   }, []);
 
   // دریافت مراکز و غذاهای پروژه انتخاب‌شده
-  // فقط مراکز تعریف‌شده در تنظیمات مرکزی مجاز هستند.
   useEffect(() => {
     if (!selectedProjectId) {
       setCenters([]);
@@ -407,7 +430,7 @@ export default function MenuPlan() {
     }
 
     const projectId = Number(selectedProjectId);
-       const allowedProject = getAllowedProject(projectId);
+    const allowedProject = getAllowedProject(projectId);
 
     if (!allowedProject) {
       setCenters([]);
@@ -436,7 +459,6 @@ export default function MenuPlan() {
 
       if (cancelled) return;
 
-      // پردازش مراکز مجاز
       if (centerResult.status === 'fulfilled') {
         const centerData = centerResult.value;
 
@@ -472,7 +494,6 @@ export default function MenuPlan() {
         );
       }
 
-      // دریافت غذاهای پروژه مجاز
       if (foodResult.status === 'fulfilled') {
         const foodData = foodResult.value;
         setFoods(normalizeFoods(foodData.foods || []));
@@ -587,30 +608,6 @@ export default function MenuPlan() {
           forecastPortions: value
             ? options[optionIndex].forecastPortions
             : 0,
-        };
-
-        return { ...day, options };
-      }),
-    );
-
-    setMessage('');
-  }
-
-  function updateMealType(
-    dayIndex: number,
-    mealType: 'lunch_type_2' | 'dinner',
-  ) {
-    if (isLocked) return;
-
-    setDays((previous) =>
-      previous.map((day, index) => {
-        if (index !== dayIndex) return day;
-
-        const options = [...day.options];
-
-        options[1] = {
-          ...options[1],
-          mealType,
         };
 
         return { ...day, options };
@@ -1084,18 +1081,27 @@ export default function MenuPlan() {
               <th rowSpan={2} className="date-column">
                 تاریخ روز
               </th>
+
               <th colSpan={2} className="option-heading">
                 ناهار
               </th>
-              <th colSpan={3} className="option-heading">
-                وعده دوم
+
+              <th colSpan={2} className="option-heading">
+                ناهار نوع ۲
+              </th>
+
+              <th colSpan={2} className="option-heading">
+                شام
               </th>
             </tr>
 
             <tr>
               <th>نام غذا</th>
               <th>پرس پیش‌بینی‌شده</th>
-              <th>نوع وعده</th>
+
+              <th>نام غذا</th>
+              <th>پرس پیش‌بینی‌شده</th>
+
               <th>نام غذا</th>
               <th>پرس پیش‌بینی‌شده</th>
             </tr>
@@ -1108,100 +1114,59 @@ export default function MenuPlan() {
                   {formatNumber(day.day)} {monthNames[selectedMonth - 1]}
                 </td>
 
-                <td className="food-cell">
-                  <select
-                    className="menu-plan-food-select"
-                    value={day.options[0].foodId}
-                    disabled={isLocked || !selectedCenter || loading}
-                    onChange={(event) =>
-                      updateFood(dayIndex, 0, event.target.value)
-                    }
-                  >
-                    <option value="">انتخاب غذا</option>
+                {[0, 1, 2].map((optionIndex) => (
+                  <Fragment key={`${day.date}-${optionIndex}`}>
+                    <td className="food-cell">
+                      <select
+                        className="menu-plan-food-select"
+                        value={day.options[optionIndex].foodId}
+                        disabled={
+                          isLocked || !selectedCenter || loading
+                        }
+                        onChange={(event) =>
+                          updateFood(
+                            dayIndex,
+                            optionIndex,
+                            event.target.value,
+                          )
+                        }
+                      >
+                        <option value="">انتخاب غذا</option>
 
-                    {projectFoods.map((food) => (
-                      <option key={food.id} value={food.id}>
-                        {food.food_name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
+                        {projectFoods.map((food) => (
+                          <option key={food.id} value={food.id}>
+                            {food.food_name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
 
-                <td className="portions-cell">
-                  <input
-                    className="menu-plan-portions-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    placeholder="تعداد پرس"
-                    value={day.options[0].forecastPortions || ''}
-                    disabled={
-                      isLocked ||
-                      !selectedCenter ||
-                      day.options[0].foodId === ''
-                    }
-                    onChange={(event) =>
-                      updatePortions(dayIndex, 0, event.target.value)
-                    }
-                  />
-                </td>
-
-                <td className="food-cell">
-                  <select
-                    className="menu-plan-food-select"
-                    value={day.options[1].mealType}
-                    disabled={isLocked || !selectedCenter || loading}
-                    onChange={(event) =>
-                      updateMealType(
-                        dayIndex,
-                        event.target.value as
-                          | 'lunch_type_2'
-                          | 'dinner',
-                      )
-                    }
-                  >
-                    <option value="lunch_type_2">ناهار نوع ۲</option>
-                    <option value="dinner">شام</option>
-                  </select>
-                </td>
-
-                <td className="food-cell">
-                  <select
-                    className="menu-plan-food-select"
-                    value={day.options[1].foodId}
-                    disabled={isLocked || !selectedCenter || loading}
-                    onChange={(event) =>
-                      updateFood(dayIndex, 1, event.target.value)
-                    }
-                  >
-                    <option value="">انتخاب غذا</option>
-
-                    {projectFoods.map((food) => (
-                      <option key={food.id} value={food.id}>
-                        {food.food_name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-
-                <td className="portions-cell">
-                  <input
-                    className="menu-plan-portions-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={4}
-                    placeholder="تعداد پرس"
-                    value={day.options[1].forecastPortions || ''}
-                    disabled={
-                      isLocked ||
-                      !selectedCenter ||
-                      day.options[1].foodId === ''
-                    }
-                    onChange={(event) =>
-                      updatePortions(dayIndex, 1, event.target.value)
-                    }
-                  />
-                </td>
+                    <td className="portions-cell">
+                      <input
+                        className="menu-plan-portions-input"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="تعداد پرس"
+                        value={
+                          day.options[optionIndex].forecastPortions || ''
+                        }
+                        disabled={
+                          isLocked ||
+                          !selectedCenter ||
+                          day.options[optionIndex].foodId === ''
+                        }
+                        onChange={(event) =>
+                          updatePortions(
+                            dayIndex,
+                            optionIndex,
+                            event.target.value,
+                          )
+                        }
+                      />
+                    </td>
+                  </Fragment>
+                ))}
               </tr>
             ))}
           </tbody>
