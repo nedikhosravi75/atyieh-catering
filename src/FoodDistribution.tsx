@@ -131,7 +131,6 @@ function normalizeActive(value: unknown): boolean {
   );
 }
 
-// استخراج لیست مراکز از ساختارهای مختلف پاسخ API
 function extractList(data: any, key: string): any[] {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.[key])) return data[key];
@@ -142,28 +141,22 @@ function extractList(data: any, key: string): any[] {
   return [];
 }
 
+// دریافت و تبدیل مراکز؛ فیلتر مجاز بودن در سطح پروژه انجام می‌شود.
 function normalizeCenters(data: any): Center[] {
   const list = extractList(data, 'centers');
 
   return list
     .map((item: any) => ({
       id: Number(item.id ?? item.center_id),
-      code: String(
-        item.center_code ?? item.code ?? '',
-      ),
-      name: String(
-        item.center_name ?? item.name ?? '',
-      ),
-      active: normalizeActive(
-        item.is_active ?? item.active ?? item.status,
-      ),
+      code: String(item.center_code ?? item.code ?? ''),
+      name: String(item.center_name ?? item.name ?? ''),
+      active: true,
     }))
     .filter(
       (item: Center) =>
         Number.isFinite(item.id) &&
         item.id > 0 &&
-        item.name.trim() !== '' &&
-        item.active,
+        item.name.trim() !== '',
     );
 }
 
@@ -173,12 +166,8 @@ function normalizeFoods(data: any): Food[] {
   return list
     .map((item: any) => ({
       id: Number(item.id ?? item.food_id),
-      code: String(
-        item.food_code ?? item.code ?? '',
-      ),
-      name: String(
-        item.food_name ?? item.name ?? '',
-      ),
+      code: String(item.food_code ?? item.code ?? ''),
+      name: String(item.food_name ?? item.name ?? ''),
       active: normalizeActive(
         item.is_active ?? item.active ?? item.status,
       ),
@@ -244,10 +233,20 @@ export default function FoodDistribution() {
   const [isLocked, setIsLocked] = useState(false);
   const [hasSavedRecord, setHasSavedRecord] = useState(false);
 
-  const projectCenters = useMemo(
-    () => centers.filter(center => center.active),
-    [centers],
+  // تنظیمات پروژه انتخاب‌شده
+  const selectedProjectConfig = projects.find(
+    project => Number(project.id) === Number(projectId),
   );
+
+  // فقط مراکزی نمایش داده می‌شوند که شناسه آن‌ها در تنظیمات پروژه مجاز است.
+  const projectCenters = useMemo(() => {
+    const allowedCenterIds =
+      selectedProjectConfig?.centerIds ?? [];
+
+    return centers.filter(center =>
+      allowedCenterIds.map(Number).includes(Number(center.id)),
+    );
+  }, [centers, selectedProjectConfig]);
 
   const projectFoods = useMemo(
     () => foods.filter(food => food.active),
@@ -319,7 +318,7 @@ export default function FoodDistribution() {
 
           if (normalized.length === 0) {
             centerError =
-              `پاسخ API دریافت شد، اما مرکز فعالی شناسایی نشد. ` +
+              `پاسخ API دریافت شد، اما مرکز قابل شناسایی نبود. ` +
               `پاسخ دریافتی: ${JSON.stringify(rawCenters)}`;
           }
         } else {
@@ -368,7 +367,7 @@ export default function FoodDistribution() {
     };
   }, [projectId]);
 
-  // انتخاب خودکار اولین مرکز فعال
+  // انتخاب خودکار اولین مرکز مجاز پروژه
   useEffect(() => {
     if (projectCenters.length === 0) {
       setCenterId('');
@@ -376,7 +375,7 @@ export default function FoodDistribution() {
     }
 
     const exists = projectCenters.some(
-      center => center.id === centerId,
+      center => center.id === Number(centerId),
     );
 
     if (!exists) {
@@ -875,7 +874,7 @@ export default function FoodDistribution() {
 
       {!isLoading && projectCenters.length === 0 && (
         <div className="distribution-notice">
-          هیچ مرکز فعالی برای این پروژه دریافت نشده است.
+          هیچ مرکز مجازی برای این پروژه دریافت نشده است.
           جزئیات دریافت اطلاعات در پیام بالا نمایش داده می‌شود.
         </div>
       )}
