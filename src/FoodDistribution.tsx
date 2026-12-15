@@ -331,27 +331,37 @@ export default function FoodDistribution() {
         let centerError = '';
         let foodError = '';
 
-        if (centersResult.status === 'fulfilled') {
-          const rawCenters = centersResult.value;
-          const normalized = normalizeCenters(rawCenters);
+      const allowedCenterIds =
+  projects.find(
+    project => Number(project.id) === Number(projectId)
+  )?.centerIds ?? [];
 
-          setCenters(KNOWN_CENTERS.filter(center =>
-  (selectedProjectConfig?.centerIds ?? [])
-    .map(Number)
-    .includes(center.id)
-));
+const fallbackCenters = KNOWN_CENTERS.filter(center =>
+  allowedCenterIds.map(Number).includes(Number(center.id))
+);
 
-          if (normalized.length === 0) {
-            centerError =
-              `پاسخ API دریافت شد، اما مرکز قابل شناسایی نبود. ` +
-              `پاسخ دریافتی: ${JSON.stringify(rawCenters)}`;
-          }
-        } else {
-          centerError =
-            centersResult.reason instanceof Error
-              ? centersResult.reason.message
-              : 'خطای نامشخص در دریافت مراکز';
-        }
+let apiCenters: Center[] = [];
+
+if (centersResult.status === 'fulfilled') {
+  apiCenters = normalizeCenters(centersResult.value);
+}
+
+const validApiCenters = apiCenters.filter(center =>
+  allowedCenterIds.map(Number).includes(Number(center.id))
+);
+
+// اگر API پاسخ معتبر داشت از آن استفاده می‌کنیم؛
+ // در غیر این صورت مراکز ثابت نمایش داده می‌شوند.
+setCenters(
+  validApiCenters.length > 0
+    ? validApiCenters
+    : fallbackCenters
+);
+
+if (fallbackCenters.length === 0) {
+  centerError =
+    'برای این پروژه هیچ مرکز طبخ مجازی تعریف نشده است.';
+}
 
         if (foodsResult.status === 'fulfilled') {
           setFoods(normalizeFoods(foodsResult.value));
