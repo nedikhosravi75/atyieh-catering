@@ -1,5 +1,5 @@
-
-import { Fragment, useEffect, useMemo, useState } from 'react';
+```tsx
+import { useEffect, useMemo, useState } from 'react';
 import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
 import './MenuPlan.css';
 
@@ -80,6 +80,12 @@ const monthNames = [
   'آذر', 'دی', 'بهمن', 'اسفند',
 ];
 
+const mealLabels: Record<MealType, string> = {
+  lunch: 'ناهار',
+  lunch_type_2: 'ناهار نوع ۲',
+  dinner: 'شام',
+};
+
 const currentPersianDate = () => {
   const parts = new Intl.DateTimeFormat('en-US-u-ca-persian', {
     year: 'numeric',
@@ -132,27 +138,19 @@ function getMonthDates(year: number, month: number): string[] {
   return dates;
 }
 
+function createEmptyOption(mealType: MealType): FoodOption {
+  return {
+    foodId: '',
+    forecastPortions: 0,
+    mealType,
+  };
+}
+
 function createEmptyDays(year: number, month: number): PlanDay[] {
   return getMonthDates(year, month).map((date, index) => ({
     day: index + 1,
     date,
-    options: [
-      {
-        foodId: '',
-        forecastPortions: 0,
-        mealType: 'lunch',
-      },
-      {
-        foodId: '',
-        forecastPortions: 0,
-        mealType: 'lunch_type_2',
-      },
-      {
-        foodId: '',
-        forecastPortions: 0,
-        mealType: 'dinner',
-      },
-    ],
+    options: MEAL_TYPES.map(createEmptyOption),
   }));
 }
 
@@ -228,21 +226,14 @@ function mapPlanDays(
     const options = [...day.options];
 
     dayItems.forEach((item: any) => {
-      const mealType = item.meal_type as MealType;
+      const slotNo = Number(item.slot_no);
+      const index = slotNo - 1;
 
-      let index = MEAL_TYPES.indexOf(mealType);
-
-      // سازگاری با اطلاعات قبلی
-      // در صورت نبودن meal_type معتبر، از slot_no استفاده می‌شود.
-      if (index === -1) {
-        const slotIndex = Number(item.slot_no) - 1;
-
-        if (slotIndex >= 0 && slotIndex <= 2) {
-          index = slotIndex;
-        }
-      }
-
-      if (index >= 0 && index <= 2) {
+      if (
+        index >= 0 &&
+        index <= 2 &&
+        MEAL_TYPES[index] === item.meal_type
+      ) {
         options[index] = {
           foodId: Number(item.food_id),
           forecastPortions: Number(item.planned_portions),
@@ -371,7 +362,6 @@ export default function MenuPlan() {
   const isLocked =
     plan?.status === 'finalized' && !isCorrectionEditing;
 
-  // دریافت فقط پروژه‌های مجاز
   useEffect(() => {
     let cancelled = false;
 
@@ -420,7 +410,6 @@ export default function MenuPlan() {
     };
   }, []);
 
-  // دریافت مراکز و غذاهای پروژه انتخاب‌شده
   useEffect(() => {
     if (!selectedProjectId) {
       setCenters([]);
@@ -513,9 +502,7 @@ export default function MenuPlan() {
         );
       }
 
-      if (!cancelled) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
 
     loadProjectData();
@@ -525,7 +512,6 @@ export default function MenuPlan() {
     };
   }, [selectedProjectId]);
 
-  // دریافت برنامه غذایی
   useEffect(() => {
     if (!selectedProjectId || !selectedCenterId) {
       setDays(createEmptyDays(selectedYear, selectedMonth));
@@ -653,7 +639,7 @@ export default function MenuPlan() {
           plan_date: day.date,
           food_id: option.foodId,
           planned_portions: option.forecastPortions,
-          meal_type: option.mealType,
+          meal_type: MEAL_TYPES[index],
           slot_no: index + 1,
         }))
         .filter((item) => item.food_id !== ''),
@@ -1082,28 +1068,26 @@ export default function MenuPlan() {
                 تاریخ روز
               </th>
 
-              <th colSpan={2} className="option-heading">
-                ناهار
-              </th>
-
-              <th colSpan={2} className="option-heading">
-                ناهار نوع ۲
-              </th>
-
-              <th colSpan={2} className="option-heading">
-                شام
-              </th>
+              {MEAL_TYPES.map((mealType) => (
+                <th
+                  key={mealType}
+                  colSpan={2}
+                  className="option-heading"
+                >
+                  {mealLabels[mealType]}
+                </th>
+              ))}
             </tr>
 
             <tr>
-              <th>نام غذا</th>
-              <th>پرس پیش‌بینی‌شده</th>
-
-              <th>نام غذا</th>
-              <th>پرس پیش‌بینی‌شده</th>
-
-              <th>نام غذا</th>
-              <th>پرس پیش‌بینی‌شده</th>
+              {MEAL_TYPES.map((mealType) => (
+                <th key={`${mealType}-food`}>نام غذا</th>
+              ))}
+              {MEAL_TYPES.map((mealType) => (
+                <th key={`${mealType}-portions`}>
+                  پرس پیش‌بینی‌شده
+                </th>
+              ))}
             </tr>
           </thead>
 
@@ -1114,58 +1098,64 @@ export default function MenuPlan() {
                   {formatNumber(day.day)} {monthNames[selectedMonth - 1]}
                 </td>
 
-                {[0, 1, 2].map((optionIndex) => (
-                  <Fragment key={`${day.date}-${optionIndex}`}>
-                    <td className="food-cell">
-                      <select
-                        className="menu-plan-food-select"
-                        value={day.options[optionIndex].foodId}
-                        disabled={
-                          isLocked || !selectedCenter || loading
-                        }
-                        onChange={(event) =>
-                          updateFood(
-                            dayIndex,
-                            optionIndex,
-                            event.target.value,
-                          )
-                        }
-                      >
-                        <option value="">انتخاب غذا</option>
+                {day.options.map((option, optionIndex) => (
+                  <td
+                    className="food-cell"
+                    key={`${day.date}-${optionIndex}`}
+                  >
+                    <select
+                      className="menu-plan-food-select"
+                      value={option.foodId}
+                      disabled={
+                        isLocked ||
+                        !selectedCenter ||
+                        loading
+                      }
+                      onChange={(event) =>
+                        updateFood(
+                          dayIndex,
+                          optionIndex,
+                          event.target.value,
+                        )
+                      }
+                    >
+                      <option value="">انتخاب غذا</option>
 
-                        {projectFoods.map((food) => (
-                          <option key={food.id} value={food.id}>
-                            {food.food_name}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
+                      {projectFoods.map((food) => (
+                        <option key={food.id} value={food.id}>
+                          {food.food_name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                ))}
 
-                    <td className="portions-cell">
-                      <input
-                        className="menu-plan-portions-input"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={4}
-                        placeholder="تعداد پرس"
-                        value={
-                          day.options[optionIndex].forecastPortions || ''
-                        }
-                        disabled={
-                          isLocked ||
-                          !selectedCenter ||
-                          day.options[optionIndex].foodId === ''
-                        }
-                        onChange={(event) =>
-                          updatePortions(
-                            dayIndex,
-                            optionIndex,
-                            event.target.value,
-                          )
-                        }
-                      />
-                    </td>
-                  </Fragment>
+                {day.options.map((option, optionIndex) => (
+                  <td
+                    className="portions-cell"
+                    key={`${day.date}-portions-${optionIndex}`}
+                  >
+                    <input
+                      className="menu-plan-portions-input"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      placeholder="تعداد پرس"
+                      value={option.forecastPortions || ''}
+                      disabled={
+                        isLocked ||
+                        !selectedCenter ||
+                        option.foodId === ''
+                      }
+                      onChange={(event) =>
+                        updatePortions(
+                          dayIndex,
+                          optionIndex,
+                          event.target.value,
+                        )
+                      }
+                    />
+                  </td>
                 ))}
               </tr>
             ))}
@@ -1358,3 +1348,4 @@ export default function MenuPlan() {
     </div>
   );
 }
+```
