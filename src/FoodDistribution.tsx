@@ -75,7 +75,7 @@ const mealLabels: Record<MealType, string> = {
 function toPersianDigits(value: number | string) {
   return String(value).replace(
     /\d/g,
-    (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)],
+    digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)],
   );
 }
 
@@ -118,48 +118,76 @@ function normalizeMealType(value: unknown): MealType {
 }
 
 function normalizeActive(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+
   return (
     value === true ||
-    value === 'true' ||
     value === 1 ||
-    value === '1'
+    value === '1' ||
+    value === 'true' ||
+    value === 't' ||
+    value === 'yes' ||
+    value === 'active'
   );
 }
 
+// استخراج لیست مراکز از ساختارهای مختلف پاسخ API
+function extractList(data: any, key: string): any[] {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.[key])) return data[key];
+  if (Array.isArray(data?.data?.[key])) return data.data[key];
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.result?.[key])) return data.result[key];
+  if (Array.isArray(data?.result)) return data.result;
+  return [];
+}
+
 function normalizeCenters(data: any): Center[] {
-  const list = Array.isArray(data)
-    ? data
-    : data?.centers || [];
+  const list = extractList(data, 'centers');
 
   return list
     .map((item: any) => ({
-      id: Number(item.id),
-      code: item.center_code || item.code || '',
-      name: item.center_name || item.name || '',
-      active: normalizeActive(item.is_active ?? item.active),
-      projectId: Number(item.project_id),
+      id: Number(item.id ?? item.center_id),
+      code: String(
+        item.center_code ?? item.code ?? '',
+      ),
+      name: String(
+        item.center_name ?? item.name ?? '',
+      ),
+      active: normalizeActive(
+        item.is_active ?? item.active ?? item.status,
+      ),
     }))
     .filter(
-      (item: any) =>
-        item.id > 0 && item.active,
+      (item: Center) =>
+        Number.isFinite(item.id) &&
+        item.id > 0 &&
+        item.name.trim() !== '' &&
+        item.active,
     );
 }
 
 function normalizeFoods(data: any): Food[] {
-  const list = Array.isArray(data)
-    ? data
-    : data?.foods || [];
+  const list = extractList(data, 'foods');
 
   return list
     .map((item: any) => ({
-      id: Number(item.id),
-      code: item.food_code || item.code || '',
-      name: item.food_name || item.name || '',
-      active: normalizeActive(item.is_active ?? item.active),
+      id: Number(item.id ?? item.food_id),
+      code: String(
+        item.food_code ?? item.code ?? '',
+      ),
+      name: String(
+        item.food_name ?? item.name ?? '',
+      ),
+      active: normalizeActive(
+        item.is_active ?? item.active ?? item.status,
+      ),
     }))
     .filter(
       (item: Food) =>
-        item.id > 0 && item.active,
+        Number.isFinite(item.id) &&
+        item.id > 0 &&
+        item.active,
     );
 }
 
@@ -179,7 +207,8 @@ async function apiRequest<T>(
 
   if (!response.ok || data?.status === 'error') {
     throw new Error(
-      data?.message || `خطا در ارتباط با سرور (${response.status})`,
+      data?.message ||
+      `خطا در ارتباط با سرور (${response.status})`,
     );
   }
 
@@ -216,19 +245,17 @@ export default function FoodDistribution() {
   const [hasSavedRecord, setHasSavedRecord] = useState(false);
 
   const projectCenters = useMemo(
-    () =>
-      centers.filter((center) => center.active),
+    () => centers.filter(center => center.active),
     [centers],
   );
 
   const projectFoods = useMemo(
-    () =>
-      foods.filter((food) => food.active),
+    () => foods.filter(food => food.active),
     [foods],
   );
 
   const selectedCenter = projectCenters.find(
-    (center) => center.id === centerId,
+    center => center.id === centerId,
   );
 
   const selectedDate = new Date(
@@ -253,7 +280,7 @@ export default function FoodDistribution() {
     return difference >= 0 && difference <= 7;
   })();
 
-  // دریافت مراکز و غذاها به صورت مستقل از دیتابیس
+  // دریافت مراکز و غذاهای پروژه
   useEffect(() => {
     let cancelled = false;
 
@@ -268,47 +295,70 @@ export default function FoodDistribution() {
       setIsLocked(false);
       setHasSavedRecord(false);
 
-      const [centersResult, foodsResult] =
-        await Promise.allSettled([
-          apiRequest<any>(
-            `/api/projects/${projectId}/centers`,
-          ),
-          apiRequest<any>(
-            `/api/projects/${projectId}/foods`,
-          ),
-        ]);
+      try {
+        const [centersResult, foodsResult] =
+          await Promise.allSettled([
+            apiRequest<any>(
+              `/api/projects/${projectId}/centers`,
+            ),
+            apiRequest<any>(
+              `/api/projects/${projectId}/foods`,
+            ),
+          ]);
 
-      if (cancelled) return;
+        if (cancelled) return;
 
-      if (centersResult.status === 'fulfilled') {
-        const normalized = normalizeCenters(
-          centersResult.value,
-        );
+        let centerError = '';
+        let foodError = '';
 
-        setCenters(
-          normalized.filter(
-            (center: any) =>
-              !center.projectId ||
-              center.projectId === projectId,
-          ),
-        );
-      } else {
-        setMessage(
-          'دریافت مراکز طبخ از دیتابیس ناموفق بود.',
-        );
+        if (centersResult.status === 'fulfilled') {
+          const rawCenters = centersResult.value;
+          const normalized = normalizeCenters(rawCenters);
+
+          setCenters(normalized);
+
+          if (normalized.length === 0) {
+            centerError =
+              `پاسخ API دریافت شد، اما مرکز فعالی شناسایی نشد. ` +
+              `پاسخ دریافتی: ${JSON.stringify(rawCenters)}`;
+          }
+        } else {
+          centerError =
+            centersResult.reason instanceof Error
+              ? centersResult.reason.message
+              : 'خطای نامشخص در دریافت مراکز';
+        }
+
+        if (foodsResult.status === 'fulfilled') {
+          setFoods(normalizeFoods(foodsResult.value));
+        } else {
+          foodError =
+            foodsResult.reason instanceof Error
+              ? foodsResult.reason.message
+              : 'خطای نامشخص در دریافت غذاها';
+        }
+
+        if (centerError || foodError) {
+          setMessage(
+            [
+              centerError ? `خطای مراکز: ${centerError}` : '',
+              foodError ? `خطای غذاها: ${foodError}` : '',
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          );
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : 'دریافت اطلاعات پروژه ناموفق بود.',
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
-
-      if (foodsResult.status === 'fulfilled') {
-        setFoods(normalizeFoods(foodsResult.value));
-      } else {
-        setMessage((previous) =>
-          previous
-            ? previous + ' دریافت فهرست غذاها نیز ناموفق بود.'
-            : 'دریافت فهرست غذاها از دیتابیس ناموفق بود.',
-        );
-      }
-
-      setIsLoading(false);
     }
 
     loadProjectData();
@@ -320,21 +370,21 @@ export default function FoodDistribution() {
 
   // انتخاب خودکار اولین مرکز فعال
   useEffect(() => {
-    if (
-      projectCenters.length > 0 &&
-      !projectCenters.some(
-        (center) => center.id === centerId,
-      )
-    ) {
-      setCenterId(projectCenters[0].id);
-    }
-
     if (projectCenters.length === 0) {
       setCenterId('');
+      return;
+    }
+
+    const exists = projectCenters.some(
+      center => center.id === centerId,
+    );
+
+    if (!exists) {
+      setCenterId(projectCenters[0].id);
     }
   }, [projectCenters, centerId]);
 
-  // دریافت برنامه غذایی و توزیع ثبت‌شده
+  // دریافت برنامه غذایی و عملیات ثبت‌شده
   useEffect(() => {
     let cancelled = false;
 
@@ -348,7 +398,6 @@ export default function FoodDistribution() {
       }
 
       setIsLoading(true);
-      setMessage('');
       setRows([]);
       setRegisteredBy('');
       setIsLocked(false);
@@ -358,12 +407,12 @@ export default function FoodDistribution() {
         const [distributionResponse, menuResponse] =
           await Promise.all([
             apiRequest<{
-              distributions: ApiDistribution[];
+              distributions?: ApiDistribution[];
             }>(
               `/api/distributions?project_id=${projectId}&center_id=${centerId}&distribution_date=${distributionDate}`,
             ),
             apiRequest<{
-              items: ApiMenuItem[];
+              items?: ApiMenuItem[];
             }>(
               `/api/menu-plans?project_id=${projectId}&center_id=${centerId}&year=${persianDate.year}&month=${persianDate.month}`,
             ),
@@ -377,15 +426,14 @@ export default function FoodDistribution() {
         const menuItems = menuResponse.items || [];
 
         const plannedItems = menuItems.filter(
-          (item) =>
+          item =>
             String(item.plan_date).slice(0, 10) ===
             distributionDate,
         );
 
-        // پیش‌بینی هر غذا و وعده برای مقایسه با توزیع واقعی
         const forecastMap = new Map<string, number>();
 
-        plannedItems.forEach((item) => {
+        plannedItems.forEach(item => {
           const mealType = normalizeMealType(item.meal_type);
           const key = `${Number(item.food_id)}_${mealType}`;
 
@@ -402,15 +450,13 @@ export default function FoodDistribution() {
           setRegisteredBy(first.registered_by || '');
 
           setIsLocked(
-            savedItems.some(
-              (item) => item.status === 'final',
-            ),
+            savedItems.some(item => item.status === 'final'),
           );
 
           setHasSavedRecord(true);
 
           setRows(
-            savedItems.map((item) => {
+            savedItems.map(item => {
               const mealType = normalizeMealType(
                 item.meal_type,
               );
@@ -419,18 +465,18 @@ export default function FoodDistribution() {
               const key = `${foodId}_${mealType}`;
 
               const food = projectFoods.find(
-                (candidate) =>
-                  candidate.id === foodId,
+                candidate => candidate.id === foodId,
               );
 
               return {
                 key,
                 foodId,
-                foodCode: item.food_code,
+                foodCode: item.food_code || '',
                 foodName:
                   item.food_name ||
                   food?.name ||
-                  item.food_code,
+                  item.food_code ||
+                  'غذای نامشخص',
                 mealType,
                 forecastPortions:
                   forecastMap.get(key) || 0,
@@ -445,27 +491,26 @@ export default function FoodDistribution() {
           return;
         }
 
-        // اگر هنوز توزیعی ثبت نشده، برنامه همان روز نمایش داده شود
         const plannedRows: DistributionRow[] =
-          plannedItems.map((item) => {
+          plannedItems.map(item => {
             const mealType = normalizeMealType(
               item.meal_type,
             );
 
             const foodId = Number(item.food_id);
             const food = projectFoods.find(
-              (candidate) =>
-                candidate.id === foodId,
+              candidate => candidate.id === foodId,
             );
 
             return {
               key: `${foodId}_${mealType}`,
               foodId,
-              foodCode: item.food_code,
+              foodCode: item.food_code || food?.code || '',
               foodName:
                 item.food_name ||
                 food?.name ||
-                item.food_code,
+                item.food_code ||
+                'غذای نامشخص',
               mealType,
               forecastPortions:
                 Number(item.planned_portions) || 0,
@@ -485,9 +530,7 @@ export default function FoodDistribution() {
           );
         }
       } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       }
     }
 
@@ -499,10 +542,10 @@ export default function FoodDistribution() {
   }, [
     projectId,
     centerId,
-    selectedCenter,
     distributionDate,
     persianDate.year,
     persianDate.month,
+    selectedCenter?.id,
     projectFoods,
   ]);
 
@@ -510,17 +553,17 @@ export default function FoodDistribution() {
     if (isLocked) return;
 
     const cleaned = value
-      .replace(/[۰-۹]/g, (digit) =>
+      .replace(/[۰-۹]/g, digit =>
         String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)),
       )
-      .replace(/[٠-٩]/g, (digit) =>
+      .replace(/[٠-٩]/g, digit =>
         String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)),
       )
       .replace(/[^\d]/g, '')
       .slice(0, 4);
 
-    setRows((previous) =>
-      previous.map((row) =>
+    setRows(previous =>
+      previous.map(row =>
         row.key === key
           ? {
               ...row,
@@ -536,7 +579,7 @@ export default function FoodDistribution() {
     if (isLocked) return;
 
     const food = projectFoods.find(
-      (item) => item.code === newFoodCode,
+      item => item.code === newFoodCode,
     );
 
     if (!food) {
@@ -546,10 +589,8 @@ export default function FoodDistribution() {
 
     const key = `${food.id}_${newFoodMealType}`;
 
-    if (rows.some((row) => row.key === key)) {
-      setMessage(
-        'این غذا برای این وعده قبلاً ثبت شده است.',
-      );
+    if (rows.some(row => row.key === key)) {
+      setMessage('این غذا برای این وعده قبلاً ثبت شده است.');
       return;
     }
 
@@ -560,7 +601,7 @@ export default function FoodDistribution() {
       return;
     }
 
-    setRows((previous) => [
+    setRows(previous => [
       ...previous,
       {
         key,
@@ -583,9 +624,7 @@ export default function FoodDistribution() {
   function removeFood(key: string) {
     if (isLocked) return;
 
-    const row = rows.find(
-      (item) => item.key === key,
-    );
+    const row = rows.find(item => item.key === key);
 
     if (row?.persisted) {
       setMessage(
@@ -594,8 +633,8 @@ export default function FoodDistribution() {
       return;
     }
 
-    setRows((previous) =>
-      previous.filter((item) => item.key !== key),
+    setRows(previous =>
+      previous.filter(item => item.key !== key),
     );
   }
 
@@ -620,7 +659,7 @@ export default function FoodDistribution() {
     }
 
     const validRows = rows.filter(
-      (row) => row.actualPortions > 0,
+      row => row.actualPortions > 0,
     );
 
     if (validRows.length === 0) {
@@ -651,7 +690,7 @@ export default function FoodDistribution() {
           distribution_date: distributionDate,
           registered_by: registeredBy.trim(),
           status: finalize ? 'final' : 'draft',
-          items: validRows.map((row) => ({
+          items: validRows.map(row => ({
             food_id: row.foodId,
             distributed_portions: row.actualPortions,
             meal_type: row.mealType,
@@ -660,9 +699,8 @@ export default function FoodDistribution() {
         }),
       });
 
-      // بررسی ذخیره موفق با خواندن مجدد از دیتابیس
       const response = await apiRequest<{
-        distributions: ApiDistribution[];
+        distributions?: ApiDistribution[];
       }>(
         `/api/distributions?project_id=${projectId}&center_id=${centerId}&distribution_date=${distributionDate}`,
       );
@@ -675,19 +713,17 @@ export default function FoodDistribution() {
         );
       }
 
-      setRows((previous) =>
-        previous.map((row) => ({
+      setRows(previous =>
+        previous.map(row => ({
           ...row,
           persisted: validRows.some(
-            (savedRow) => savedRow.key === row.key,
+            savedRow => savedRow.key === row.key,
           ),
         })),
       );
 
       setIsLocked(
-        savedItems.some(
-          (item) => item.status === 'final',
-        ),
+        savedItems.some(item => item.status === 'final'),
       );
 
       setHasSavedRecord(true);
@@ -759,11 +795,11 @@ export default function FoodDistribution() {
 
           <select
             value={projectId}
-            onChange={(event) => {
-              setProjectId(Number(event.target.value));
-            }}
+            onChange={event =>
+              setProjectId(Number(event.target.value))
+            }
           >
-            {projects.map((item) => (
+            {projects.map(item => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
@@ -776,7 +812,7 @@ export default function FoodDistribution() {
 
           <select
             value={centerId}
-            onChange={(event) =>
+            onChange={event =>
               setCenterId(
                 event.target.value
                   ? Number(event.target.value)
@@ -786,7 +822,7 @@ export default function FoodDistribution() {
           >
             <option value="">انتخاب مرکز طبخ</option>
 
-            {projectCenters.map((center) => (
+            {projectCenters.map(center => (
               <option key={center.id} value={center.id}>
                 {center.name}
               </option>
@@ -816,7 +852,7 @@ export default function FoodDistribution() {
             type="text"
             value={registeredBy}
             disabled={isLocked}
-            onChange={(event) =>
+            onChange={event =>
               setRegisteredBy(event.target.value)
             }
             placeholder="نام و نام خانوادگی"
@@ -830,14 +866,17 @@ export default function FoodDistribution() {
           در حال دریافت اطلاعات از دیتابیس...
         </div>
       )}
-{message && (
-  <div className="distribution-message">
-    {message}
-  </div>
-)}
-      {!isLoading && !selectedCenter && (
+
+      {message && (
+        <div className="distribution-message">
+          {message}
+        </div>
+      )}
+
+      {!isLoading && projectCenters.length === 0 && (
         <div className="distribution-notice">
-          برای این پروژه مرکز طبخ مجاز و فعالی ثبت نشده است.
+          هیچ مرکز فعالی برای این پروژه دریافت نشده است.
+          جزئیات دریافت اطلاعات در پیام بالا نمایش داده می‌شود.
         </div>
       )}
 
@@ -907,10 +946,7 @@ export default function FoodDistribution() {
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={8}
-                      className="distribution-empty"
-                    >
+                    <td colSpan={8} className="distribution-empty">
                       برای این تاریخ در برنامه غذایی، غذایی ثبت نشده است.
                       می‌توانی غذای خارج از برنامه را اضافه کنی.
                     </td>
@@ -928,10 +964,7 @@ export default function FoodDistribution() {
 
                     return (
                       <tr key={row.key}>
-
-                        <td>
-                          {toPersianDigits(index + 1)}
-                        </td>
+                        <td>{toPersianDigits(index + 1)}</td>
 
                         <td>
                           <strong>{row.foodName}</strong>
@@ -949,9 +982,7 @@ export default function FoodDistribution() {
                         <td>{mealLabels[row.mealType]}</td>
 
                         <td>
-                          {toPersianDigits(
-                            row.forecastPortions,
-                          )}
+                          {toPersianDigits(row.forecastPortions)}
                         </td>
 
                         <td>
@@ -968,7 +999,7 @@ export default function FoodDistribution() {
                             }
                             disabled={isLocked}
                             placeholder="تعداد پرس"
-                            onChange={(event) =>
+                            onChange={event =>
                               updateActual(
                                 row.key,
                                 event.target.value,
@@ -1011,7 +1042,6 @@ export default function FoodDistribution() {
                               </button>
                             )}
                         </td>
-
                       </tr>
                     );
                   })
@@ -1023,7 +1053,6 @@ export default function FoodDistribution() {
 
           {!isLocked && (
             <div className="distribution-add-panel">
-
               <h3>افزودن غذای خارج از برنامه</h3>
 
               <p>
@@ -1038,7 +1067,7 @@ export default function FoodDistribution() {
 
                   <select
                     value={newFoodCode}
-                    onChange={(event) =>
+                    onChange={event =>
                       setNewFoodCode(event.target.value)
                     }
                   >
@@ -1046,14 +1075,14 @@ export default function FoodDistribution() {
 
                     {projectFoods
                       .filter(
-                        (food) =>
+                        food =>
                           !rows.some(
-                            (row) =>
+                            row =>
                               row.foodCode === food.code &&
                               row.mealType === newFoodMealType,
                           ),
                       )
-                      .map((food) => (
+                      .map(food => (
                         <option
                           key={food.code}
                           value={food.code}
@@ -1069,7 +1098,7 @@ export default function FoodDistribution() {
 
                   <select
                     value={newFoodMealType}
-                    onChange={(event) =>
+                    onChange={event =>
                       setNewFoodMealType(
                         normalizeMealType(event.target.value),
                       )
@@ -1089,17 +1118,14 @@ export default function FoodDistribution() {
                   <input
                     type="text"
                     value={newFoodReason}
-                    onChange={(event) =>
+                    onChange={event =>
                       setNewFoodReason(event.target.value)
                     }
                     placeholder="شرح دلیل"
                   />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={addFood}
-                >
+                <button type="button" onClick={addFood}>
                   افزودن غذا
                 </button>
 
@@ -1134,15 +1160,8 @@ export default function FoodDistribution() {
             </div>
           )}
 
-          {message && (
-            <div className="distribution-message">
-              {message}
-            </div>
-          )}
-
           {!isLocked && (
             <div className="distribution-actions">
-
               <button
                 type="button"
                 className="distribution-save"
@@ -1164,7 +1183,6 @@ export default function FoodDistribution() {
                   ? 'در حال ثبت...'
                   : 'ثبت نهایی و قفل عملیات'}
               </button>
-
             </div>
           )}
         </>
