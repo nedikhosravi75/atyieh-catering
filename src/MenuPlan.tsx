@@ -407,7 +407,7 @@ export default function MenuPlan() {
     }
 
     const projectId = Number(selectedProjectId);
-    const allowedProject = getAllowedProject(projectId);
+       const allowedProject = getAllowedProject(projectId);
 
     if (!allowedProject) {
       setCenters([]);
@@ -416,6 +416,8 @@ export default function MenuPlan() {
       setMessage('پروژه انتخاب‌شده در فهرست پروژه‌های مجاز قرار ندارد.');
       return;
     }
+
+    const allowedCenterIds = [...allowedProject.centerIds];
 
     let cancelled = false;
 
@@ -443,7 +445,7 @@ export default function MenuPlan() {
         ).filter(
           (center) =>
             center.project_id === projectId &&
-            allowedProject.centerIds.includes(center.id),
+            allowedCenterIds.includes(center.id),
         );
 
         setCenters(activeCenters);
