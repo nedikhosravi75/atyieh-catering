@@ -117,6 +117,52 @@ function normalizeMealType(value: unknown): MealType {
   return 'lunch';
 }
 
+function normalizeActive(value: unknown): boolean {
+  return (
+    value === true ||
+    value === 'true' ||
+    value === 1 ||
+    value === '1'
+  );
+}
+
+function normalizeCenters(data: any): Center[] {
+  const list = Array.isArray(data)
+    ? data
+    : data?.centers || [];
+
+  return list
+    .map((item: any) => ({
+      id: Number(item.id),
+      code: item.center_code || item.code || '',
+      name: item.center_name || item.name || '',
+      active: normalizeActive(item.is_active ?? item.active),
+      projectId: Number(item.project_id),
+    }))
+    .filter(
+      (item: any) =>
+        item.id > 0 && item.active,
+    );
+}
+
+function normalizeFoods(data: any): Food[] {
+  const list = Array.isArray(data)
+    ? data
+    : data?.foods || [];
+
+  return list
+    .map((item: any) => ({
+      id: Number(item.id),
+      code: item.food_code || item.code || '',
+      name: item.food_name || item.name || '',
+      active: normalizeActive(item.is_active ?? item.active),
+    }))
+    .filter(
+      (item: Food) =>
+        item.id > 0 && item.active,
+    );
+}
+
 async function apiRequest<T>(
   path: string,
   options?: RequestInit,
@@ -169,17 +215,15 @@ export default function FoodDistribution() {
   const [isLocked, setIsLocked] = useState(false);
   const [hasSavedRecord, setHasSavedRecord] = useState(false);
 
-  const selectedProject = projects.find(
-    (item) => item.id === projectId,
-  );
-
   const projectCenters = useMemo(
-    () => centers.filter((center) => center.active),
+    () =>
+      centers.filter((center) => center.active),
     [centers],
   );
 
   const projectFoods = useMemo(
-    () => foods.filter((food) => food.active),
+    () =>
+      foods.filter((food) => food.active),
     [foods],
   );
 
@@ -187,14 +231,19 @@ export default function FoodDistribution() {
     (center) => center.id === centerId,
   );
 
-  const selectedDate = new Date(`${distributionDate}T12:00:00`);
+  const selectedDate = new Date(
+    `${distributionDate}T12:00:00`,
+  );
+
   const persianDate = getPersianDate(selectedDate);
 
   const allowedDate = (() => {
     const today = new Date();
     today.setHours(12, 0, 0, 0);
 
-    const selected = new Date(`${distributionDate}T12:00:00`);
+    const selected = new Date(
+      `${distributionDate}T12:00:00`,
+    );
     selected.setHours(12, 0, 0, 0);
 
     const difference = Math.floor(
@@ -204,7 +253,7 @@ export default function FoodDistribution() {
     return difference >= 0 && difference <= 7;
   })();
 
-  // دریافت مراکز و غذاهای فعال پروژه از دیتابیس
+  // دریافت مراکز و غذاها به صورت مستقل از دیتابیس
   useEffect(() => {
     let cancelled = false;
 
@@ -219,8 +268,8 @@ export default function FoodDistribution() {
       setIsLocked(false);
       setHasSavedRecord(false);
 
-      try {
-        const [centersResponse, foodsResponse] = await Promise.all([
+      const [centersResult, foodsResult] =
+        await Promise.allSettled([
           apiRequest<any>(
             `/api/projects/${projectId}/centers`,
           ),
@@ -229,44 +278,37 @@ export default function FoodDistribution() {
           ),
         ]);
 
-        if (cancelled) return;
+      if (cancelled) return;
 
-        const centerList = Array.isArray(centersResponse)
-          ? centersResponse
-          : centersResponse.centers || [];
-
-        const foodList = Array.isArray(foodsResponse)
-          ? foodsResponse
-          : foodsResponse.foods || [];
+      if (centersResult.status === 'fulfilled') {
+        const normalized = normalizeCenters(
+          centersResult.value,
+        );
 
         setCenters(
-          centerList.map((item: any) => ({
-            id: Number(item.id),
-            code: item.center_code || item.code || '',
-            name: item.center_name || item.name || '',
-            active: item.is_active !== false && item.active !== false,
-          })).filter((item: Center) => item.active),
+          normalized.filter(
+            (center: any) =>
+              !center.projectId ||
+              center.projectId === projectId,
+          ),
         );
-
-        setFoods(
-          foodList.map((item: any) => ({
-            id: Number(item.id),
-            code: item.food_code || item.code || '',
-            name: item.food_name || item.name || '',
-            active: item.is_active !== false && item.active !== false,
-          })).filter((item: Food) => item.active),
+      } else {
+        setMessage(
+          'دریافت مراکز طبخ از دیتابیس ناموفق بود.',
         );
-      } catch (error) {
-        if (!cancelled) {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : 'دریافت اطلاعات پروژه ناموفق بود.',
-          );
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
       }
+
+      if (foodsResult.status === 'fulfilled') {
+        setFoods(normalizeFoods(foodsResult.value));
+      } else {
+        setMessage((previous) =>
+          previous
+            ? previous + ' دریافت فهرست غذاها نیز ناموفق بود.'
+            : 'دریافت فهرست غذاها از دیتابیس ناموفق بود.',
+        );
+      }
+
+      setIsLoading(false);
     }
 
     loadProjectData();
@@ -280,7 +322,9 @@ export default function FoodDistribution() {
   useEffect(() => {
     if (
       projectCenters.length > 0 &&
-      !projectCenters.some((center) => center.id === centerId)
+      !projectCenters.some(
+        (center) => center.id === centerId,
+      )
     ) {
       setCenterId(projectCenters[0].id);
     }
@@ -290,7 +334,7 @@ export default function FoodDistribution() {
     }
   }, [projectCenters, centerId]);
 
-  // دریافت برنامه غذایی و عملیات توزیع از دیتابیس
+  // دریافت برنامه غذایی و توزیع ثبت‌شده
   useEffect(() => {
     let cancelled = false;
 
@@ -311,38 +355,87 @@ export default function FoodDistribution() {
       setHasSavedRecord(false);
 
       try {
-        const [distributionResponse, menuResponse] = await Promise.all([
-          apiRequest<{ distributions: ApiDistribution[] }>(
-            `/api/distributions?project_id=${projectId}&center_id=${centerId}&distribution_date=${distributionDate}`,
-          ),
-          apiRequest<{ items: ApiMenuItem[] }>(
-            `/api/menu-plans?project_id=${projectId}&center_id=${centerId}&year=${persianDate.year}&month=${persianDate.month}`,
-          ),
-        ]);
+        const [distributionResponse, menuResponse] =
+          await Promise.all([
+            apiRequest<{
+              distributions: ApiDistribution[];
+            }>(
+              `/api/distributions?project_id=${projectId}&center_id=${centerId}&distribution_date=${distributionDate}`,
+            ),
+            apiRequest<{
+              items: ApiMenuItem[];
+            }>(
+              `/api/menu-plans?project_id=${projectId}&center_id=${centerId}&year=${persianDate.year}&month=${persianDate.month}`,
+            ),
+          ]);
 
         if (cancelled) return;
 
-        const savedItems = distributionResponse.distributions || [];
+        const savedItems =
+          distributionResponse.distributions || [];
+
+        const menuItems = menuResponse.items || [];
+
+        const plannedItems = menuItems.filter(
+          (item) =>
+            String(item.plan_date).slice(0, 10) ===
+            distributionDate,
+        );
+
+        // پیش‌بینی هر غذا و وعده برای مقایسه با توزیع واقعی
+        const forecastMap = new Map<string, number>();
+
+        plannedItems.forEach((item) => {
+          const mealType = normalizeMealType(item.meal_type);
+          const key = `${Number(item.food_id)}_${mealType}`;
+
+          forecastMap.set(
+            key,
+            (forecastMap.get(key) || 0) +
+              (Number(item.planned_portions) || 0),
+          );
+        });
 
         if (savedItems.length > 0) {
           const first = savedItems[0];
 
           setRegisteredBy(first.registered_by || '');
-          setIsLocked(savedItems.some((item) => item.status === 'final'));
+
+          setIsLocked(
+            savedItems.some(
+              (item) => item.status === 'final',
+            ),
+          );
+
           setHasSavedRecord(true);
 
           setRows(
             savedItems.map((item) => {
-              const mealType = normalizeMealType(item.meal_type);
+              const mealType = normalizeMealType(
+                item.meal_type,
+              );
+
+              const foodId = Number(item.food_id);
+              const key = `${foodId}_${mealType}`;
+
+              const food = projectFoods.find(
+                (candidate) =>
+                  candidate.id === foodId,
+              );
 
               return {
-                key: `${item.food_code}_${mealType}`,
-                foodId: Number(item.food_id),
+                key,
+                foodId,
                 foodCode: item.food_code,
-                foodName: item.food_name,
+                foodName:
+                  item.food_name ||
+                  food?.name ||
+                  item.food_code,
                 mealType,
-                forecastPortions: 0,
-                actualPortions: Number(item.distributed_portions),
+                forecastPortions:
+                  forecastMap.get(key) || 0,
+                actualPortions:
+                  Number(item.distributed_portions) || 0,
                 offPlanReason: item.description || '',
                 persisted: true,
               };
@@ -352,32 +445,35 @@ export default function FoodDistribution() {
           return;
         }
 
-        // اگر عملیات توزیع ثبت نشده باشد، اطلاعات برنامه غذایی نمایش داده می‌شود.
-        const menuItems = menuResponse.items || [];
+        // اگر هنوز توزیعی ثبت نشده، برنامه همان روز نمایش داده شود
+        const plannedRows: DistributionRow[] =
+          plannedItems.map((item) => {
+            const mealType = normalizeMealType(
+              item.meal_type,
+            );
 
-        const plannedItems = menuItems.filter((item) => {
-          return String(item.plan_date).slice(0, 10) === distributionDate;
-        });
+            const foodId = Number(item.food_id);
+            const food = projectFoods.find(
+              (candidate) =>
+                candidate.id === foodId,
+            );
 
-        const plannedRows: DistributionRow[] = plannedItems.map((item) => {
-          const mealType = normalizeMealType(item.meal_type);
-
-          const food = projectFoods.find(
-            (candidate) => candidate.id === Number(item.food_id),
-          );
-
-          return {
-            key: `${item.food_code}_${mealType}`,
-            foodId: Number(item.food_id),
-            foodCode: item.food_code,
-            foodName: item.food_name || food?.name || item.food_code,
-            mealType,
-            forecastPortions: Number(item.planned_portions) || 0,
-            actualPortions: 0,
-            offPlanReason: '',
-            persisted: false,
-          };
-        });
+            return {
+              key: `${foodId}_${mealType}`,
+              foodId,
+              foodCode: item.food_code,
+              foodName:
+                item.food_name ||
+                food?.name ||
+                item.food_code,
+              mealType,
+              forecastPortions:
+                Number(item.planned_portions) || 0,
+              actualPortions: 0,
+              offPlanReason: '',
+              persisted: false,
+            };
+          });
 
         setRows(plannedRows);
       } catch (error) {
@@ -389,7 +485,9 @@ export default function FoodDistribution() {
           );
         }
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       }
     }
 
@@ -426,7 +524,8 @@ export default function FoodDistribution() {
         row.key === key
           ? {
               ...row,
-              actualPortions: cleaned === '' ? 0 : Number(cleaned),
+              actualPortions:
+                cleaned === '' ? 0 : Number(cleaned),
             }
           : row,
       ),
@@ -445,15 +544,19 @@ export default function FoodDistribution() {
       return;
     }
 
-    const key = `${food.code}_${newFoodMealType}`;
+    const key = `${food.id}_${newFoodMealType}`;
 
     if (rows.some((row) => row.key === key)) {
-      setMessage('این غذا برای این وعده قبلاً ثبت شده است.');
+      setMessage(
+        'این غذا برای این وعده قبلاً ثبت شده است.',
+      );
       return;
     }
 
     if (!newFoodReason.trim()) {
-      setMessage('برای غذای خارج از برنامه، درج دلیل الزامی است.');
+      setMessage(
+        'برای غذای خارج از برنامه، درج دلیل الزامی است.',
+      );
       return;
     }
 
@@ -480,11 +583,13 @@ export default function FoodDistribution() {
   function removeFood(key: string) {
     if (isLocked) return;
 
-    const row = rows.find((item) => item.key === key);
+    const row = rows.find(
+      (item) => item.key === key,
+    );
 
     if (row?.persisted) {
       setMessage(
-        'این ردیف قبلاً در دیتابیس ذخیره شده است؛ حذف آن باید از طریق عملیات اصلاح اطلاعات انجام شود.',
+        'این ردیف قبلاً ذخیره شده است؛ حذف آن فعلاً از این صفحه امکان‌پذیر نیست.',
       );
       return;
     }
@@ -519,7 +624,9 @@ export default function FoodDistribution() {
     );
 
     if (validRows.length === 0) {
-      setMessage('حداقل یک ردیف با تعداد پرس بیشتر از صفر وارد کن.');
+      setMessage(
+        'حداقل یک ردیف با تعداد پرس بیشتر از صفر وارد کن.',
+      );
       return;
     }
 
@@ -553,7 +660,7 @@ export default function FoodDistribution() {
         }),
       });
 
-      // پس از ذخیره موفق، اطلاعات مجدداً از دیتابیس خوانده می‌شود.
+      // بررسی ذخیره موفق با خواندن مجدد از دیتابیس
       const response = await apiRequest<{
         distributions: ApiDistribution[];
       }>(
@@ -561,6 +668,12 @@ export default function FoodDistribution() {
       );
 
       const savedItems = response.distributions || [];
+
+      if (savedItems.length === 0) {
+        throw new Error(
+          'ذخیره انجام شد اما اطلاعاتی در پاسخ دیتابیس پیدا نشد.',
+        );
+      }
 
       setRows((previous) =>
         previous.map((row) => ({
@@ -571,8 +684,13 @@ export default function FoodDistribution() {
         })),
       );
 
-      setIsLocked(finalize);
-      setHasSavedRecord(savedItems.length > 0);
+      setIsLocked(
+        savedItems.some(
+          (item) => item.status === 'final',
+        ),
+      );
+
+      setHasSavedRecord(true);
 
       setMessage(
         finalize
@@ -600,7 +718,10 @@ export default function FoodDistribution() {
     0,
   );
 
-  const dailyVariance = getVariance(totalForecast, totalActual);
+  const dailyVariance = getVariance(
+    totalForecast,
+    totalActual,
+  );
 
   return (
     <div className="distribution-page" dir="rtl">
@@ -635,6 +756,7 @@ export default function FoodDistribution() {
 
         <div className="distribution-field">
           <label>پروژه</label>
+
           <select
             value={projectId}
             onChange={(event) => {
@@ -651,6 +773,7 @@ export default function FoodDistribution() {
 
         <div className="distribution-field">
           <label>مرکز طبخ</label>
+
           <select
             value={centerId}
             onChange={(event) =>
@@ -688,6 +811,7 @@ export default function FoodDistribution() {
 
         <div className="distribution-field">
           <label>نام ثبت‌کننده</label>
+
           <input
             type="text"
             value={registeredBy}
@@ -821,7 +945,9 @@ export default function FoodDistribution() {
                         <td>{mealLabels[row.mealType]}</td>
 
                         <td>
-                          {toPersianDigits(row.forecastPortions)}
+                          {toPersianDigits(
+                            row.forecastPortions,
+                          )}
                         </td>
 
                         <td>
@@ -946,7 +1072,9 @@ export default function FoodDistribution() {
                     }
                   >
                     <option value="lunch">ناهار</option>
-                    <option value="lunch_type_2">ناهار نوع ۲</option>
+                    <option value="lunch_type_2">
+                      ناهار نوع ۲
+                    </option>
                     <option value="dinner">شام</option>
                   </select>
                 </div>
@@ -1017,7 +1145,9 @@ export default function FoodDistribution() {
                 disabled={!allowedDate || isSaving || isLoading}
                 onClick={() => saveDistribution(false)}
               >
-                {isSaving ? 'در حال ذخیره...' : 'ذخیره پیش‌نویس'}
+                {isSaving
+                  ? 'در حال ذخیره...'
+                  : 'ذخیره پیش‌نویس'}
               </button>
 
               <button
