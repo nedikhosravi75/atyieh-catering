@@ -1,4 +1,4 @@
-```tsx
+
 import { useEffect, useMemo, useState } from 'react';
 import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
 import './MenuPlan.css';
@@ -75,9 +75,18 @@ const MEAL_TYPES: MealType[] = [
 ];
 
 const monthNames = [
-  'فروردین', 'اردیبهشت', 'خرداد', 'تیر',
-  'مرداد', 'شهریور', 'مهر', 'آبان',
-  'آذر', 'دی', 'بهمن', 'اسفند',
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
 ];
 
 const mealLabels: Record<MealType, string> = {
@@ -1080,14 +1089,14 @@ export default function MenuPlan() {
             </tr>
 
             <tr>
-              {MEAL_TYPES.map((mealType) => (
-                <th key={`${mealType}-food`}>نام غذا</th>
-              ))}
-              {MEAL_TYPES.map((mealType) => (
+              {MEAL_TYPES.flatMap((mealType) => [
+                <th key={`${mealType}-food`}>
+                  نام غذا
+                </th>,
                 <th key={`${mealType}-portions`}>
                   پرس پیش‌بینی‌شده
-                </th>
-              ))}
+                </th>,
+              ])}
             </tr>
           </thead>
 
@@ -1098,10 +1107,10 @@ export default function MenuPlan() {
                   {formatNumber(day.day)} {monthNames[selectedMonth - 1]}
                 </td>
 
-                {day.options.map((option, optionIndex) => (
+                {day.options.flatMap((option, optionIndex) => [
                   <td
                     className="food-cell"
-                    key={`${day.date}-${optionIndex}`}
+                    key={`${day.date}-food-${optionIndex}`}
                   >
                     <select
                       className="menu-plan-food-select"
@@ -1127,10 +1136,8 @@ export default function MenuPlan() {
                         </option>
                       ))}
                     </select>
-                  </td>
-                ))}
+                  </td>,
 
-                {day.options.map((option, optionIndex) => (
                   <td
                     className="portions-cell"
                     key={`${day.date}-portions-${optionIndex}`}
@@ -1155,8 +1162,8 @@ export default function MenuPlan() {
                         )
                       }
                     />
-                  </td>
-                ))}
+                  </td>,
+                ])}
               </tr>
             ))}
           </tbody>
@@ -1348,4 +1355,3 @@ export default function MenuPlan() {
     </div>
   );
 }
-```
