@@ -82,7 +82,7 @@ function Warehouse() {
 
   const [searchText, setSearchText] = useState('');
   const [importedRows, setImportedRows] = useState<ImportedRow[]>([]);
-  const [fileName, setFileName] = useState('');
+  const [, setFileName] = useState('');
   const [importMessage, setImportMessage] = useState('');
   const [isReading, setIsReading] = useState(false);
 
