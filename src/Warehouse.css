@@ -1,0 +1,654 @@
+
+.warehouse-page {
+  width: 100%;
+  direction: rtl;
+  color: #30343b;
+  font-family: 'Vazirmatn', Tahoma, sans-serif;
+}
+
+.warehouse-page * {
+  box-sizing: border-box;
+}
+
+.warehouse-heading,
+.warehouse-context,
+.warehouse-navigation,
+.warehouse-panel,
+.warehouse-stat-card {
+  background: #fff;
+  border: 1px solid #ececef;
+  border-radius: 12px;
+  box-shadow: 0 3px 14px rgba(30, 35, 45, .035);
+}
+
+.warehouse-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 21px 24px;
+  margin-bottom: 17px;
+  border-right: 4px solid #9e2638;
+}
+
+.warehouse-heading-title {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.warehouse-heading-icon {
+  width: 47px;
+  height: 47px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: #f9eeee;
+  color: #9e2638;
+  font-size: 25px;
+}
+
+.warehouse-heading h1 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.warehouse-heading p {
+  margin: 0;
+  color: #858991;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.warehouse-version {
+  padding: 8px 13px;
+  border-radius: 8px;
+  background: #f8eef0;
+  color: #9e2638;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.warehouse-context {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 19px 21px;
+  margin-bottom: 18px;
+}
+
+.warehouse-context-title strong,
+.warehouse-context-title small {
+  display: block;
+}
+
+.warehouse-context-title strong {
+  font-size: 13px;
+}
+
+.warehouse-context-title small {
+  margin-top: 6px;
+  color: #92969e;
+  font-size: 10px;
+}
+
+.warehouse-selects {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(250px, 1.5fr);
+  gap: 12px;
+  width: 65%;
+}
+
+.warehouse-selects label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.warehouse-selects label span {
+  color: #666b74;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.warehouse-selects select,
+.warehouse-toolbar input {
+  width: 100%;
+  height: 41px;
+  padding: 0 12px;
+  border: 1px solid #e1e3e7;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #343941;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.warehouse-selects select:focus,
+.warehouse-toolbar input:focus {
+  border-color: #9e2638;
+  box-shadow: 0 0 0 3px rgba(158, 38, 56, .07);
+}
+
+.warehouse-layout {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  align-items: start;
+  gap: 17px;
+}
+
+.warehouse-navigation {
+  padding: 13px 10px;
+}
+
+.warehouse-navigation-title {
+  padding: 9px 10px 15px;
+  color: #92969e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.warehouse-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 45px;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #686d76;
+  text-align: right;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.warehouse-nav-item:hover {
+  background: #faf1f2;
+  color: #9e2638;
+}
+
+.warehouse-nav-item.active {
+  background: #f9eeee;
+  color: #9e2638;
+  font-weight: 800;
+}
+
+.warehouse-nav-icon {
+  width: 22px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 17px;
+}
+
+.warehouse-nav-arrow {
+  margin-right: auto;
+  color: #b0b2b8;
+  font-size: 18px;
+}
+
+.warehouse-main {
+  min-width: 0;
+}
+
+.warehouse-main-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.warehouse-main-heading h2 {
+  margin: 0;
+  color: #30343b;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.warehouse-main-heading p {
+  margin: 6px 0 0;
+  color: #92969e;
+  font-size: 10px;
+  line-height: 1.8;
+}
+
+.warehouse-status {
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: #f0f3f7;
+  color: #657080;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.warehouse-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.warehouse-stat-card {
+  min-width: 0;
+  padding: 17px;
+}
+
+.warehouse-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  color: #858991;
+  font-size: 10px;
+}
+
+.warehouse-stat-icon {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.warehouse-stat-icon.red {
+  background: #f9eaec;
+  color: #a52b3d;
+}
+
+.warehouse-stat-icon.orange {
+  background: #fff2e5;
+  color: #d58a32;
+}
+
+.warehouse-stat-icon.blue {
+  background: #edf2fb;
+  color: #5984c5;
+}
+
+.warehouse-stat-icon.green {
+  background: #eaf6ef;
+  color: #3d9b6a;
+}
+
+.warehouse-stat-card > strong {
+  display: block;
+  margin: 13px 0 5px;
+  color: #30343b;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.warehouse-stat-card > small {
+  color: #a0a3aa;
+  font-size: 9px;
+}
+
+.warehouse-panel {
+  min-width: 0;
+  padding: 20px;
+}
+
+.warehouse-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.warehouse-panel-heading h3 {
+  margin: 0;
+  color: #343941;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.warehouse-panel-heading p {
+  margin: 6px 0 0;
+  color: #92969e;
+  font-size: 10px;
+  line-height: 1.9;
+}
+
+.warehouse-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 235px;
+  padding: 25px;
+  text-align: center;
+}
+
+.warehouse-empty-icon {
+  width: 57px;
+  height: 57px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 15px;
+  border-radius: 15px;
+  background: #f9eeee;
+  color: #9e2638;
+  font-size: 29px;
+}
+
+.warehouse-empty strong {
+  color: #42464e;
+  font-size: 13px;
+}
+
+.warehouse-empty p {
+  max-width: 420px;
+  margin: 9px 0 0;
+  color: #969aa2;
+  font-size: 11px;
+  line-height: 2;
+}
+
+.warehouse-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 17px 0 10px;
+}
+
+.warehouse-toolbar input {
+  flex: 1;
+  min-width: 150px;
+}
+
+.warehouse-primary-button,
+.warehouse-outline-button {
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .2s;
+  white-space: nowrap;
+}
+
+.warehouse-primary-button {
+  border: 1px solid #9e2638;
+  background: #9e2638;
+  color: #fff;
+}
+
+.warehouse-primary-button:hover {
+  background: #7e1e2d;
+}
+
+.warehouse-outline-button {
+  border: 1px solid #e4d1d5;
+  background: #fff;
+  color: #9e2638;
+}
+
+.warehouse-outline-button:hover {
+  background: #faf1f2;
+}
+
+.warehouse-excel-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 15px;
+}
+
+.warehouse-text-button {
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: #9e2638;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.warehouse-excel-tools span {
+  color: #92969e;
+  font-size: 9px;
+}
+
+.warehouse-import-message {
+  padding: 11px 13px;
+  margin: 10px 0;
+  border: 1px solid #efdcdf;
+  border-radius: 8px;
+  background: #f8eef0;
+  color: #873140;
+  font-size: 11px;
+  line-height: 1.9;
+}
+
+.warehouse-import-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 17px;
+  padding: 12px 0;
+  color: #686d76;
+  font-size: 10px;
+}
+
+.warehouse-import-summary .valid {
+  color: #28734f;
+}
+
+.warehouse-import-summary .invalid {
+  color: #b33b35;
+}
+
+.warehouse-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #ececef;
+  border-radius: 10px;
+}
+
+.warehouse-table {
+  width: 100%;
+  min-width: 690px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  font-size: 10px;
+}
+
+.warehouse-table th {
+  padding: 14px 10px;
+  background: #f8f4f5;
+  color: #76313c;
+  font-weight: 800;
+  white-space: nowrap;
+  border-bottom: 1px solid #eee4e6;
+}
+
+.warehouse-table td {
+  padding: 13px 10px;
+  color: #555b64;
+  border-bottom: 1px solid #f0f1f3;
+}
+
+.warehouse-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.warehouse-table tbody tr:hover {
+  background: #fcf9fa;
+}
+
+.warehouse-table td strong {
+  color: #30343b;
+}
+
+.warehouse-table-empty {
+  height: 115px;
+  color: #92969e !important;
+}
+
+.warehouse-row-valid,
+.warehouse-row-invalid {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.warehouse-row-valid {
+  background: #eaf6ef;
+  color: #28734f;
+}
+
+.warehouse-row-invalid {
+  background: #fff0f0;
+  color: #b33b35;
+  cursor: help;
+}
+
+.warehouse-warning {
+  padding: 12px 14px;
+  margin-top: 14px;
+  border: 1px solid #f4e1c2;
+  border-radius: 8px;
+  background: #fff5e8;
+  color: #98651e;
+  font-size: 10px;
+  line-height: 2;
+}
+
+@media (max-width: 1100px) {
+  .warehouse-layout {
+    grid-template-columns: 205px minmax(0, 1fr);
+  }
+
+  .warehouse-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .warehouse-context {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .warehouse-selects {
+    width: 100%;
+  }
+}
+
+@media (max-width: 750px) {
+  .warehouse-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .warehouse-navigation {
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding: 9px;
+  }
+
+  .warehouse-navigation-title {
+    display: none;
+  }
+
+  .warehouse-nav-item {
+    width: auto;
+    min-width: max-content;
+    margin: 0;
+  }
+
+  .warehouse-nav-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 550px) {
+  .warehouse-heading {
+    align-items: flex-start;
+    padding: 15px;
+  }
+
+  .warehouse-heading h1 {
+    font-size: 16px;
+  }
+
+  .warehouse-heading p {
+    font-size: 9px;
+  }
+
+  .warehouse-version {
+    font-size: 9px;
+  }
+
+  .warehouse-context {
+    padding: 15px;
+  }
+
+  .warehouse-selects {
+    grid-template-columns: 1fr;
+  }
+
+  .warehouse-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .warehouse-stat-card {
+    padding: 13px;
+  }
+
+  .warehouse-stat-card > strong {
+    font-size: 20px;
+  }
+
+  .warehouse-main-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .warehouse-panel {
+    padding: 14px;
+  }
+
+  .warehouse-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .warehouse-toolbar input {
+    min-height: 41px;
+  }
+
+  .warehouse-toolbar button {
+    min-height: 41px;
+  }
+
+  .warehouse-excel-tools {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 370px) {
+  .warehouse-stats {
+    grid-template-columns: 1fr;
+  }
+}
