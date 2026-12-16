@@ -27,6 +27,16 @@ type Center = {
   is_active: boolean;
 };
 
+type Ingredient = {
+  id: string;
+  project_id: string;
+  ingredient_code: string;
+  ingredient_name: string;
+  unit: string;
+  description?: string;
+  is_active: boolean;
+};
+
 type ImportedRow = {
   code: string;
   name: string;
@@ -69,15 +79,18 @@ function Warehouse() {
 
   const [projects, setProjects] = useState<Project[]>([]);
   const [centers, setCenters] = useState<Center[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
 
   const [projectId, setProjectId] = useState('');
   const [centerId, setCenterId] = useState('');
 
   const [projectLoading, setProjectLoading] = useState(true);
   const [centerLoading, setCenterLoading] = useState(false);
+  const [ingredientLoading, setIngredientLoading] = useState(false);
 
   const [projectError, setProjectError] = useState('');
   const [centerError, setCenterError] = useState('');
+  const [ingredientError, setIngredientError] = useState('');
 
   const [searchText, setSearchText] = useState('');
   const [importedRows, setImportedRows] = useState<ImportedRow[]>([]);
@@ -86,7 +99,7 @@ function Warehouse() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // دریافت پروژه‌های فعال از API
+  // دریافت پروژه‌های مجاز از API
   useEffect(() => {
     let cancelled = false;
 
@@ -107,18 +120,18 @@ function Warehouse() {
           throw new Error('ساختار پاسخ پروژه‌ها معتبر نیست.');
         }
 
-       const allowedProjectIds = ['1', '2'];
+        const allowedProjectIds = ['1', '2'];
 
-const loadedProjects: Project[] = data.projects
-  .filter((item: { id: number | string }) =>
-    allowedProjectIds.includes(String(item.id))
-  )
-  .map(
-    (item: { id: number | string; project_name: string }) => ({
-      id: String(item.id),
-      project_name: item.project_name,
-    })
-  );
+        const loadedProjects: Project[] = data.projects
+          .filter((item: { id: number | string }) =>
+            allowedProjectIds.includes(String(item.id))
+          )
+          .map(
+            (item: { id: number | string; project_name: string }) => ({
+              id: String(item.id),
+              project_name: item.project_name,
+            })
+          );
 
         if (!cancelled) {
           setProjects(loadedProjects);
@@ -191,14 +204,12 @@ const loadedProjects: Project[] = data.projects
 
         const loadedCenters: Center[] = data.centers
           .filter((item: Center) => item.is_active !== false)
-          .map(
-            (item: Center) => ({
-              id: String(item.id),
-              project_id: String(item.project_id),
-              center_name: item.center_name,
-              is_active: item.is_active,
-            })
-          );
+          .map((item: Center) => ({
+            id: String(item.id),
+            project_id: String(item.project_id),
+            center_name: item.center_name,
+            is_active: item.is_active,
+          }));
 
         if (!cancelled) {
           setCenters(loadedCenters);
@@ -228,6 +239,81 @@ const loadedProjects: Project[] = data.projects
     };
   }, [projectId]);
 
+  // دریافت مواد اولیه فعال پروژه انتخاب‌شده از دیتابیس
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadIngredients() {
+      if (!projectId) {
+        setIngredients([]);
+        setIngredientError('');
+        return;
+      }
+
+      setIngredientLoading(true);
+      setIngredientError('');
+      setIngredients([]);
+
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/ingredients`
+        );
+
+        if (!response.ok) {
+          throw new Error('دریافت فهرست مواد اولیه با خطا مواجه شد.');
+        }
+
+        const data = await response.json();
+
+        if (
+          data.status !== 'success' ||
+          !Array.isArray(data.ingredients)
+        ) {
+          throw new Error('ساختار پاسخ مواد اولیه معتبر نیست.');
+        }
+
+        const loadedIngredients: Ingredient[] = data.ingredients
+          .filter(
+            (item: Ingredient) =>
+              item.is_active !== false &&
+              String(item.project_id) === String(projectId)
+          )
+          .map((item: Ingredient) => ({
+            id: String(item.id),
+            project_id: String(item.project_id),
+            ingredient_code: item.ingredient_code,
+            ingredient_name: item.ingredient_name,
+            unit: item.unit,
+            description: item.description,
+            is_active: item.is_active,
+          }));
+
+        if (!cancelled) {
+          setIngredients(loadedIngredients);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setIngredients([]);
+          setIngredientError(
+            error instanceof Error
+              ? error.message
+              : 'ارتباط با سرویس مواد اولیه برقرار نشد.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIngredientLoading(false);
+        }
+      }
+    }
+
+    loadIngredients();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
   const activeProject = projects.find(
     (project) => project.id === projectId
   );
@@ -240,6 +326,20 @@ const loadedProjects: Project[] = data.projects
     sections.find((section) => section.id === activeSection)?.title ??
     'مدیریت انبار';
 
+  // جست‌وجوی مواد اولیه دریافت‌شده از دیتابیس
+  const filteredIngredients = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+
+    if (!query) return ingredients;
+
+    return ingredients.filter(
+      (item) =>
+        item.ingredient_name.toLowerCase().includes(query) ||
+        item.ingredient_code.toLowerCase().includes(query)
+    );
+  }, [ingredients, searchText]);
+
+  // جست‌وجوی اطلاعات پیش‌نمایش اکسل
   const filteredImportedRows = useMemo(() => {
     const query = searchText.trim().toLowerCase();
 
@@ -252,12 +352,17 @@ const loadedProjects: Project[] = data.projects
     );
   }, [importedRows, searchText]);
 
+  // در صورت انتخاب فایل اکسل، پیش‌نمایش آن نمایش داده می‌شود.
+  // در غیر این صورت، فهرست مواد اولیه دیتابیس نمایش داده می‌شود.
+  const showingExcelPreview = importedRows.length > 0;
+
   function handleProjectChange(value: string) {
     setProjectId(value);
     setImportedRows([]);
     setSearchText('');
     setImportMessage('');
     setCenterError('');
+    setIngredientError('');
   }
 
   function downloadTemplate() {
@@ -278,23 +383,31 @@ const loadedProjects: Project[] = data.projects
     XLSX.writeFile(workbook, 'قالب_ورود_اطلاعات_انبار.xlsx');
   }
 
+  // خروجی اکسل از پیش‌نمایش یا فهرست مواد اولیه
   function exportPreview() {
-    if (importedRows.length === 0) {
+    const rowsToExport = showingExcelPreview
+      ? filteredImportedRows.map((row) => [
+          row.code,
+          row.name,
+          row.unit,
+          row.quantity,
+        ])
+      : filteredIngredients.map((item) => [
+          item.ingredient_code,
+          item.ingredient_name,
+          item.unit,
+          '',
+        ]);
+
+    if (rowsToExport.length === 0) {
       setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
       return;
     }
 
-    const rows = [
+    const worksheet = XLSX.utils.aoa_to_sheet([
       excelHeaders,
-      ...importedRows.map((row) => [
-        row.code,
-        row.name,
-        row.unit,
-        row.quantity,
-      ]),
-    ];
-
-    const worksheet = XLSX.utils.aoa_to_sheet(rows);
+      ...rowsToExport,
+    ]);
 
     worksheet['!cols'] = [
       { wch: 18 },
@@ -304,8 +417,14 @@ const loadedProjects: Project[] = data.projects
     ];
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'پیش‌نمایش');
-    XLSX.writeFile(workbook, 'پیش_نمایش_اطلاعات_انبار.xlsx');
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'اطلاعات انبار');
+
+    XLSX.writeFile(
+      workbook,
+      showingExcelPreview
+        ? 'پیش_نمایش_اطلاعات_انبار.xlsx'
+        : 'فهرست_مواد_اولیه.xlsx'
+    );
   }
 
   async function handleExcelImport(
@@ -367,7 +486,9 @@ const loadedProjects: Project[] = data.projects
 
       const parsedRows: ImportedRow[] = rawRows
         .slice(1)
-        .filter((row) => row.some((value) => String(value ?? '').trim()))
+        .filter((row) =>
+          row.some((value) => String(value ?? '').trim())
+        )
         .map((row) => {
           const code = String(row[indexes[0]] ?? '').trim();
           const name = String(row[indexes[1]] ?? '').trim();
@@ -640,7 +761,7 @@ const loadedProjects: Project[] = data.projects
                   <div>
                     <h3>وضعیت انبار مرکز انتخاب‌شده</h3>
                     <p>
-                      پس از اتصال به پایگاه داده، اطلاعات واقعی این
+                      پس از راه‌اندازی دفتر موجودی، اطلاعات واقعی این
                       مرکز نمایش داده می‌شود.
                     </p>
                   </div>
@@ -648,10 +769,10 @@ const loadedProjects: Project[] = data.projects
 
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">▥</span>
-                  <strong>هنوز اطلاعات انبار متصل نشده است</strong>
+                  <strong>اطلاعات موجودی هنوز ثبت نشده است</strong>
                   <p>
-                    در مرحله بعد، موجودی و گردش کالا از پایگاه داده
-                    دریافت خواهد شد.
+                    فهرست مواد اولیه از دیتابیس قابل دریافت است؛
+                    اطلاعات موجودی پس از راه‌اندازی اسناد انبار نمایش داده می‌شود.
                   </p>
                 </div>
               </div>
@@ -664,9 +785,10 @@ const loadedProjects: Project[] = data.projects
                 <div>
                   <h3>موجودی و گردش کالا</h3>
                   <p>
-                    موجودی فیزیکی، رزرو، قرنطینه و موجودی قابل مصرف
+                    فهرست مواد اولیه پروژه و اطلاعات موجودی مرکز انتخاب‌شده
                   </p>
                 </div>
+
                 <button
                   className="warehouse-outline-button"
                   onClick={exportPreview}
@@ -709,10 +831,22 @@ const loadedProjects: Project[] = data.projects
                   دانلود قالب استاندارد اکسل
                 </button>
                 <span>
-                  ورود فایل در این مرحله فقط برای پیش‌نمایش و کنترل
-                  اطلاعات است.
+                  ورود فایل فقط برای پیش‌نمایش و کنترل اطلاعات است و
+                  موجودی دیتابیس را تغییر نمی‌دهد.
                 </span>
               </div>
+
+              {ingredientLoading && (
+                <div className="warehouse-import-message">
+                  در حال دریافت مواد اولیه پروژه...
+                </div>
+              )}
+
+              {ingredientError && (
+                <div className="warehouse-import-message">
+                  خطا در دریافت مواد اولیه: {ingredientError}
+                </div>
+              )}
 
               {importMessage && (
                 <div className="warehouse-import-message">
@@ -720,7 +854,7 @@ const loadedProjects: Project[] = data.projects
                 </div>
               )}
 
-              {importedRows.length > 0 && (
+              {showingExcelPreview && (
                 <div className="warehouse-import-summary">
                   <span>کل ردیف‌ها: {importedRows.length}</span>
                   <span className="valid">
@@ -728,6 +862,27 @@ const loadedProjects: Project[] = data.projects
                   </span>
                   <span className="invalid">
                     دارای خطا: {errorCount}
+                  </span>
+                  <button
+                    className="warehouse-text-button"
+                    onClick={() => {
+                      setImportedRows([]);
+                      setImportMessage('');
+                      setSearchText('');
+                    }}
+                  >
+                    بازگشت به فهرست مواد اولیه
+                  </button>
+                </div>
+              )}
+
+              {!showingExcelPreview && !ingredientLoading && !ingredientError && (
+                <div className="warehouse-import-summary">
+                  <span>
+                    تعداد مواد اولیه فعال پروژه: {ingredients.length}
+                  </span>
+                  <span>
+                    اطلاعات کاتالوگ از دیتابیس دریافت شده است.
                   </span>
                 </div>
               )}
@@ -746,37 +901,76 @@ const loadedProjects: Project[] = data.projects
                   </thead>
 
                   <tbody>
-                    {filteredImportedRows.length === 0 ? (
+                    {showingExcelPreview ? (
+                      filteredImportedRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="warehouse-table-empty">
+                            موردی مطابق جست‌وجوی شما پیدا نشد.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredImportedRows.map((row, index) => (
+                          <tr key={`${row.code}-${index}`}>
+                            <td>{index + 1}</td>
+                            <td>
+                              <strong>{row.code || '—'}</strong>
+                            </td>
+                            <td>{row.name || '—'}</td>
+                            <td>{row.unit || '—'}</td>
+                            <td>
+                              {row.quantity === '' ? '—' : row.quantity}
+                            </td>
+                            <td>
+                              {row.errors.length === 0 ? (
+                                <span className="warehouse-row-valid">
+                                  صحیح
+                                </span>
+                              ) : (
+                                <span
+                                  className="warehouse-row-invalid"
+                                  title={row.errors.join(' | ')}
+                                >
+                                  {row.errors.length} خطا
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )
+                    ) : ingredientLoading ? (
                       <tr>
                         <td colSpan={6} className="warehouse-table-empty">
-                          {importedRows.length > 0
+                          در حال دریافت اطلاعات...
+                        </td>
+                      </tr>
+                    ) : ingredientError ? (
+                      <tr>
+                        <td colSpan={6} className="warehouse-table-empty">
+                          دریافت اطلاعات با خطا مواجه شد.
+                        </td>
+                      </tr>
+                    ) : filteredIngredients.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="warehouse-table-empty">
+                          {ingredients.length > 0
                             ? 'موردی مطابق جست‌وجوی شما پیدا نشد.'
-                            : 'برای مشاهده پیش‌نمایش، فایل اکسل را انتخاب کنید.'}
+                            : 'برای این پروژه ماده اولیه فعالی ثبت نشده است.'}
                         </td>
                       </tr>
                     ) : (
-                      filteredImportedRows.map((row, index) => (
-                        <tr key={`${row.code}-${index}`}>
+                      filteredIngredients.map((item, index) => (
+                        <tr key={item.id}>
                           <td>{index + 1}</td>
                           <td>
-                            <strong>{row.code || '—'}</strong>
+                            <strong>{item.ingredient_code}</strong>
                           </td>
-                          <td>{row.name || '—'}</td>
-                          <td>{row.unit || '—'}</td>
-                          <td>{row.quantity === '' ? '—' : row.quantity}</td>
+                          <td>{item.ingredient_name}</td>
+                          <td>{item.unit || '—'}</td>
+                          <td>—</td>
                           <td>
-                            {row.errors.length === 0 ? (
-                              <span className="warehouse-row-valid">
-                                صحیح
-                              </span>
-                            ) : (
-                              <span
-                                className="warehouse-row-invalid"
-                                title={row.errors.join(' | ')}
-                              >
-                                {row.errors.length} خطا
-                              </span>
-                            )}
+                            <span className="warehouse-row-valid">
+                              ثبت‌شده در کاتالوگ
+                            </span>
                           </td>
                         </tr>
                       ))
@@ -785,7 +979,7 @@ const loadedProjects: Project[] = data.projects
                 </table>
               </div>
 
-              {errorCount > 0 && (
+              {showingExcelPreview && errorCount > 0 && (
                 <div className="warehouse-warning">
                   ردیف‌های دارای خطا نباید وارد فرآیند ثبت شوند.
                   جزئیات خطا با قرار دادن نشانگر روی وضعیت هر ردیف
