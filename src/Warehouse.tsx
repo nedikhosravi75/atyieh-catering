@@ -1,0 +1,648 @@
+
+import { useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import './Warehouse.css';
+
+type WarehouseSection =
+  | 'dashboard'
+  | 'inventory'
+  | 'forecast'
+  | 'purchases'
+  | 'receipts'
+  | 'issues'
+  | 'returns'
+  | 'reports';
+
+type ImportedRow = {
+  code: string;
+  name: string;
+  unit: string;
+  quantity: number | '';
+  errors: string[];
+};
+
+const sections: {
+  id: WarehouseSection;
+  title: string;
+  icon: string;
+}[] = [
+  { id: 'dashboard', title: 'داشبورد انبار', icon: '▦' },
+  { id: 'forecast', title: 'پیش‌بینی نیاز مواد اولیه', icon: '◷' },
+  { id: 'inventory', title: 'موجودی و گردش کالا', icon: '▥' },
+  { id: 'purchases', title: 'درخواست‌های خرید', icon: '🛒' },
+  { id: 'receipts', title: 'رسید و ورود کالا', icon: '↓' },
+  { id: 'issues', title: 'حواله و خروج کالا', icon: '↑' },
+  { id: 'returns', title: 'برگشت از مصرف', icon: '↶' },
+  { id: 'reports', title: 'گزارش‌ها و تحلیل', icon: '▧' },
+];
+
+const projects = [
+  { id: '1', name: 'ورق خودرو چهارمحال' },
+  { id: '2', name: 'سفیددشت چهارمحال' },
+];
+
+const centers: Record<string, { id: string; name: string }[]> = {
+  '1': [
+    {
+      id: '2',
+      name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۱',
+    },
+    {
+      id: '1',
+      name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۲ (تاراز)',
+    },
+  ],
+  '2': [
+    {
+      id: '3',
+      name: 'مرکز طبخ و توزیع غذا فولاد سفیددشت چهارمحال و بختیاری',
+    },
+  ],
+};
+
+const excelHeaders = [
+  'کد کالا',
+  'نام کالا',
+  'واحد',
+  'مقدار موجودی اولیه',
+];
+
+function toEnglishDigits(value: string) {
+  return value.replace(/[۰-۹]/g, (digit) =>
+    String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))
+  );
+}
+
+function Warehouse() {
+  const [activeSection, setActiveSection] =
+    useState<WarehouseSection>('dashboard');
+
+  const [projectId, setProjectId] = useState('1');
+  const [centerId, setCenterId] = useState('2');
+
+  const [searchText, setSearchText] = useState('');
+  const [importedRows, setImportedRows] = useState<ImportedRow[]>([]);
+  const [fileName, setFileName] = useState('');
+  const [importMessage, setImportMessage] = useState('');
+  const [isReading, setIsReading] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeProject = projects.find(
+    (project) => project.id === projectId
+  );
+
+  const availableCenters = centers[projectId] ?? [];
+
+  const activeCenter = availableCenters.find(
+    (center) => center.id === centerId
+  );
+
+  const activeTitle =
+    sections.find((section) => section.id === activeSection)?.title ??
+    'مدیریت انبار';
+
+  const filteredImportedRows = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+
+    if (!query) return importedRows;
+
+    return importedRows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(query) ||
+        row.code.toLowerCase().includes(query)
+    );
+  }, [importedRows, searchText]);
+
+  function handleProjectChange(value: string) {
+    setProjectId(value);
+    setCenterId(centers[value]?.[0]?.id ?? '');
+    setImportedRows([]);
+    setFileName('');
+    setImportMessage('');
+  }
+
+  function downloadTemplate() {
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      excelHeaders,
+      ['ING-001', 'نمونه کالا', 'کیلوگرم', 0],
+    ]);
+
+    worksheet['!cols'] = [
+      { wch: 18 },
+      { wch: 35 },
+      { wch: 18 },
+      { wch: 24 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'قالب موجودی');
+    XLSX.writeFile(workbook, 'قالب_ورود_اطلاعات_انبار.xlsx');
+  }
+
+  function exportPreview() {
+    if (importedRows.length === 0) {
+      setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
+      return;
+    }
+
+    const rows = [
+      excelHeaders,
+      ...importedRows.map((row) => [
+        row.code,
+        row.name,
+        row.unit,
+        row.quantity,
+      ]),
+    ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 18 },
+      { wch: 35 },
+      { wch: 18 },
+      { wch: 24 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'پیش‌نمایش');
+    XLSX.writeFile(workbook, 'پیش_نمایش_اطلاعات_انبار.xlsx');
+  }
+
+  async function handleExcelImport(
+    event: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    setIsReading(true);
+    setImportMessage('');
+    setImportedRows([]);
+    setFileName(file.name);
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+
+      if (!firstSheetName) {
+        throw new Error('فایل اکسل فاقد برگه اطلاعات است.');
+      }
+
+      const worksheet = workbook.Sheets[firstSheetName];
+
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+        header: 1,
+        defval: '',
+        raw: false,
+      });
+
+      if (rawRows.length < 2) {
+        throw new Error('فایل انتخاب‌شده فاقد اطلاعات است.');
+      }
+
+      const headerRow = rawRows[0].map((value) =>
+        String(value ?? '').trim()
+      );
+
+      const requiredHeaders = [
+        'کد کالا',
+        'نام کالا',
+        'واحد',
+        'مقدار موجودی اولیه',
+      ];
+
+      const missingHeaders = requiredHeaders.filter(
+        (header) => !headerRow.includes(header)
+      );
+
+      if (missingHeaders.length > 0) {
+        throw new Error(
+          `ستون‌های زیر در فایل وجود ندارند: ${missingHeaders.join('، ')}`
+        );
+      }
+
+      const indexes = requiredHeaders.map((header) =>
+        headerRow.indexOf(header)
+      );
+
+      const parsedRows: ImportedRow[] = rawRows
+        .slice(1)
+        .filter((row) => row.some((value) => String(value ?? '').trim()))
+        .map((row) => {
+          const code = String(row[indexes[0]] ?? '').trim();
+          const name = String(row[indexes[1]] ?? '').trim();
+          const unit = String(row[indexes[2]] ?? '').trim();
+
+          const rawQuantity = toEnglishDigits(
+            String(row[indexes[3]] ?? '').trim()
+          );
+
+          const quantity =
+            rawQuantity === '' ? '' : Number(rawQuantity);
+
+          const errors: string[] = [];
+
+          if (!code) errors.push('کد کالا وارد نشده است.');
+          if (!name) errors.push('نام کالا وارد نشده است.');
+          if (!unit) errors.push('واحد کالا وارد نشده است.');
+
+          if (
+            quantity === '' ||
+            !Number.isFinite(quantity) ||
+            quantity < 0
+          ) {
+            errors.push('مقدار موجودی معتبر نیست.');
+          }
+
+          return {
+            code,
+            name,
+            unit,
+            quantity:
+              typeof quantity === 'number' &&
+              Number.isFinite(quantity)
+                ? quantity
+                : '',
+            errors,
+          };
+        });
+
+      const codeCounts = new Map<string, number>();
+
+      parsedRows.forEach((row) => {
+        if (row.code) {
+          codeCounts.set(
+            row.code,
+            (codeCounts.get(row.code) ?? 0) + 1
+          );
+        }
+      });
+
+      parsedRows.forEach((row) => {
+        if (row.code && (codeCounts.get(row.code) ?? 0) > 1) {
+          row.errors.push('کد کالا در فایل تکراری است.');
+        }
+      });
+
+      if (parsedRows.length === 0) {
+        throw new Error('هیچ ردیف اطلاعاتی قابل خواندن نیست.');
+      }
+
+      setImportedRows(parsedRows);
+
+      const errorCount = parsedRows.filter(
+        (row) => row.errors.length > 0
+      ).length;
+
+      setImportMessage(
+        `تعداد ${parsedRows.length} ردیف خوانده شد؛ ${errorCount} ردیف دارای خطا است.`
+      );
+    } catch (error) {
+      setImportedRows([]);
+      setImportMessage(
+        error instanceof Error
+          ? error.message
+          : 'خواندن فایل اکسل با خطا مواجه شد.'
+      );
+    } finally {
+      setIsReading(false);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }
+
+  const validCount = importedRows.filter(
+    (row) => row.errors.length === 0
+  ).length;
+
+  const errorCount = importedRows.length - validCount;
+
+  return (
+    <div className="warehouse-page" dir="rtl">
+      <section className="warehouse-heading">
+        <div className="warehouse-heading-title">
+          <div className="warehouse-heading-icon">▥</div>
+          <div>
+            <h1>مدیریت انبار</h1>
+            <p>
+              مدیریت موجودی، تأمین و گردش مواد اولیه مراکز طبخ
+            </p>
+          </div>
+        </div>
+
+        <span className="warehouse-version">ماژول انبار</span>
+      </section>
+
+      <section className="warehouse-context">
+        <div className="warehouse-context-title">
+          <strong>محدوده عملیاتی انبار</strong>
+          <small>پروژه و مرکز طبخ موردنظر را انتخاب کنید.</small>
+        </div>
+
+        <div className="warehouse-selects">
+          <label>
+            <span>پروژه</span>
+            <select
+              value={projectId}
+              onChange={(event) =>
+                handleProjectChange(event.target.value)
+              }
+            >
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            <span>مرکز طبخ</span>
+            <select
+              value={centerId}
+              onChange={(event) => {
+                setCenterId(event.target.value);
+                setImportedRows([]);
+                setImportMessage('');
+              }}
+            >
+              {availableCenters.map((center) => (
+                <option key={center.id} value={center.id}>
+                  {center.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section className="warehouse-layout">
+        <aside className="warehouse-navigation">
+          <div className="warehouse-navigation-title">
+            بخش‌های انبار
+          </div>
+
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              className={
+                activeSection === section.id
+                  ? 'warehouse-nav-item active'
+                  : 'warehouse-nav-item'
+              }
+              onClick={() => setActiveSection(section.id)}
+            >
+              <span className="warehouse-nav-icon">
+                {section.icon}
+              </span>
+              <span>{section.title}</span>
+              <span className="warehouse-nav-arrow">‹</span>
+            </button>
+          ))}
+        </aside>
+
+        <main className="warehouse-main">
+          <div className="warehouse-main-heading">
+            <div>
+              <h2>{activeTitle}</h2>
+              <p>
+                {activeProject?.name} · {activeCenter?.name}
+              </p>
+            </div>
+
+            <span className="warehouse-status">
+              آماده طراحی و اتصال
+            </span>
+          </div>
+
+          {activeSection === 'dashboard' && (
+            <>
+              <div className="warehouse-stats">
+                {[
+                  {
+                    title: 'اقلام موجودی',
+                    value: '—',
+                    note: 'تعداد کالاهای دارای موجودی',
+                    icon: '▥',
+                    color: 'red',
+                  },
+                  {
+                    title: 'اقلام دارای کسری',
+                    value: '—',
+                    note: 'نیازمند تأمین',
+                    icon: '!',
+                    color: 'orange',
+                  },
+                  {
+                    title: 'درخواست خرید باز',
+                    value: '—',
+                    note: 'در انتظار اقدام',
+                    icon: '↗',
+                    color: 'blue',
+                  },
+                  {
+                    title: 'هشدارهای انبار',
+                    value: '—',
+                    note: 'انقضا و کنترل موجودی',
+                    icon: '◷',
+                    color: 'green',
+                  },
+                ].map((item) => (
+                  <div className="warehouse-stat-card" key={item.title}>
+                    <div className="warehouse-stat-top">
+                      <span>{item.title}</span>
+                      <span className={`warehouse-stat-icon ${item.color}`}>
+                        {item.icon}
+                      </span>
+                    </div>
+                    <strong>{item.value}</strong>
+                    <small>{item.note}</small>
+                  </div>
+                ))}
+              </div>
+
+              <div className="warehouse-panel">
+                <div className="warehouse-panel-heading">
+                  <div>
+                    <h3>وضعیت انبار مرکز انتخاب‌شده</h3>
+                    <p>
+                      پس از اتصال به پایگاه داده، اطلاعات واقعی این
+                      مرکز نمایش داده می‌شود.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="warehouse-empty">
+                  <span className="warehouse-empty-icon">▥</span>
+                  <strong>هنوز اطلاعات انبار متصل نشده است</strong>
+                  <p>
+                    در مرحله بعد، موجودی و گردش کالا از پایگاه داده
+                    دریافت خواهد شد.
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
+
+          {activeSection === 'inventory' && (
+            <div className="warehouse-panel">
+              <div className="warehouse-panel-heading">
+                <div>
+                  <h3>موجودی و گردش کالا</h3>
+                  <p>
+                    موجودی فیزیکی، رزرو، قرنطینه و موجودی قابل مصرف
+                  </p>
+                </div>
+                <button
+                  className="warehouse-outline-button"
+                  onClick={exportPreview}
+                >
+                  ↓ خروجی اکسل
+                </button>
+              </div>
+
+              <div className="warehouse-toolbar">
+                <input
+                  type="search"
+                  placeholder="جست‌وجو بر اساس کد یا نام کالا..."
+                  value={searchText}
+                  onChange={(event) =>
+                    setSearchText(event.target.value)
+                  }
+                />
+
+                <button
+                  className="warehouse-primary-button"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  ↑ ورود اطلاعات از اکسل
+                </button>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls"
+                  hidden
+                  onChange={handleExcelImport}
+                />
+              </div>
+
+              <div className="warehouse-excel-tools">
+                <button
+                  className="warehouse-text-button"
+                  onClick={downloadTemplate}
+                >
+                  دانلود قالب استاندارد اکسل
+                </button>
+                <span>
+                  ورود فایل در این مرحله فقط برای پیش‌نمایش و کنترل
+                  اطلاعات است.
+                </span>
+              </div>
+
+              {importMessage && (
+                <div className="warehouse-import-message">
+                  {isReading ? 'در حال خواندن فایل...' : importMessage}
+                </div>
+              )}
+
+              {importedRows.length > 0 && (
+                <div className="warehouse-import-summary">
+                  <span>کل ردیف‌ها: {importedRows.length}</span>
+                  <span className="valid">
+                    صحیح: {validCount}
+                  </span>
+                  <span className="invalid">
+                    دارای خطا: {errorCount}
+                  </span>
+                </div>
+              )}
+
+              <div className="warehouse-table-wrapper">
+                <table className="warehouse-table">
+                  <thead>
+                    <tr>
+                      <th>ردیف</th>
+                      <th>کد کالا</th>
+                      <th>نام کالا</th>
+                      <th>واحد</th>
+                      <th>مقدار موجودی اولیه</th>
+                      <th>وضعیت کنترل</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredImportedRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="warehouse-table-empty">
+                          {importedRows.length > 0
+                            ? 'موردی مطابق جست‌وجوی شما پیدا نشد.'
+                            : 'برای مشاهده پیش‌نمایش، فایل اکسل را انتخاب کنید.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredImportedRows.map((row, index) => (
+                        <tr key={`${row.code}-${index}`}>
+                          <td>{index + 1}</td>
+                          <td>
+                            <strong>{row.code || '—'}</strong>
+                          </td>
+                          <td>{row.name || '—'}</td>
+                          <td>{row.unit || '—'}</td>
+                          <td>{row.quantity === '' ? '—' : row.quantity}</td>
+                          <td>
+                            {row.errors.length === 0 ? (
+                              <span className="warehouse-row-valid">
+                                صحیح
+                              </span>
+                            ) : (
+                              <span
+                                className="warehouse-row-invalid"
+                                title={row.errors.join(' | ')}
+                              >
+                                {row.errors.length} خطا
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {errorCount > 0 && (
+                <div className="warehouse-warning">
+                  ردیف‌های دارای خطا نباید وارد فرآیند ثبت شوند.
+                  جزئیات خطا با قرار دادن نشانگر روی وضعیت هر ردیف
+                  قابل مشاهده است.
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeSection !== 'dashboard' &&
+            activeSection !== 'inventory' && (
+              <div className="warehouse-panel">
+                <div className="warehouse-empty">
+                  <span className="warehouse-empty-icon">◷</span>
+                  <strong>{activeTitle}</strong>
+                  <p>
+                    ساختار این بخش در حال آماده‌سازی است و در مراحل
+                    بعدی به اطلاعات واقعی متصل می‌شود.
+                  </p>
+                </div>
+              </div>
+            )}
+        </main>
+      </section>
+    </div>
+  );
+}
+
+export default Warehouse;
