@@ -1,7 +1,9 @@
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import './Warehouse.css';
+
+const API_BASE = 'https://atyieh-food-api-v2.weblines.ir';
 
 type WarehouseSection =
   | 'dashboard'
@@ -12,6 +14,18 @@ type WarehouseSection =
   | 'issues'
   | 'returns'
   | 'reports';
+
+type Project = {
+  id: string;
+  project_name: string;
+};
+
+type Center = {
+  id: string;
+  project_id: string;
+  center_name: string;
+  is_active: boolean;
+};
 
 type ImportedRow = {
   code: string;
@@ -36,30 +50,6 @@ const sections: {
   { id: 'reports', title: 'گزارش‌ها و تحلیل', icon: '▧' },
 ];
 
-const projects = [
-  { id: '1', name: 'ورق خودرو چهارمحال' },
-  { id: '2', name: 'سفیددشت چهارمحال' },
-];
-
-const centers: Record<string, { id: string; name: string }[]> = {
-  '1': [
-    {
-      id: '2',
-      name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۱',
-    },
-    {
-      id: '1',
-      name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۲ (تاراز)',
-    },
-  ],
-  '2': [
-    {
-      id: '3',
-      name: 'مرکز طبخ و توزیع غذا فولاد سفیددشت چهارمحال و بختیاری',
-    },
-  ],
-};
-
 const excelHeaders = [
   'کد کالا',
   'نام کالا',
@@ -77,24 +67,166 @@ function Warehouse() {
   const [activeSection, setActiveSection] =
     useState<WarehouseSection>('dashboard');
 
-  const [projectId, setProjectId] = useState('1');
-  const [centerId, setCenterId] = useState('2');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [centers, setCenters] = useState<Center[]>([]);
+
+  const [projectId, setProjectId] = useState('');
+  const [centerId, setCenterId] = useState('');
+
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [centerLoading, setCenterLoading] = useState(false);
+
+  const [projectError, setProjectError] = useState('');
+  const [centerError, setCenterError] = useState('');
 
   const [searchText, setSearchText] = useState('');
   const [importedRows, setImportedRows] = useState<ImportedRow[]>([]);
-  const [, setFileName] = useState('');
   const [importMessage, setImportMessage] = useState('');
   const [isReading, setIsReading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // دریافت پروژه‌های فعال از API
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProjects() {
+      setProjectLoading(true);
+      setProjectError('');
+
+      try {
+        const response = await fetch(`${API_BASE}/api/projects`);
+
+        if (!response.ok) {
+          throw new Error('دریافت فهرست پروژه‌ها با خطا مواجه شد.');
+        }
+
+        const data = await response.json();
+
+        if (data.status !== 'success' || !Array.isArray(data.projects)) {
+          throw new Error('ساختار پاسخ پروژه‌ها معتبر نیست.');
+        }
+
+        const loadedProjects: Project[] = data.projects.map(
+          (item: { id: number | string; project_name: string }) => ({
+            id: String(item.id),
+            project_name: item.project_name,
+          })
+        );
+
+        if (!cancelled) {
+          setProjects(loadedProjects);
+
+          setProjectId((currentId) => {
+            if (
+              currentId &&
+              loadedProjects.some((item) => item.id === currentId)
+            ) {
+              return currentId;
+            }
+
+            return loadedProjects[0]?.id ?? '';
+          });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setProjects([]);
+          setProjectId('');
+          setProjectError(
+            error instanceof Error
+              ? error.message
+              : 'ارتباط با سرویس پروژه‌ها برقرار نشد.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setProjectLoading(false);
+        }
+      }
+    }
+
+    loadProjects();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // دریافت مراکز فعال پروژه انتخاب‌شده
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCenters() {
+      if (!projectId) {
+        setCenters([]);
+        setCenterId('');
+        return;
+      }
+
+      setCenterLoading(true);
+      setCenterError('');
+      setCenters([]);
+      setCenterId('');
+
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/centers`
+        );
+
+        if (!response.ok) {
+          throw new Error('دریافت مراکز پروژه با خطا مواجه شد.');
+        }
+
+        const data = await response.json();
+
+        if (data.status !== 'success' || !Array.isArray(data.centers)) {
+          throw new Error('ساختار پاسخ مراکز معتبر نیست.');
+        }
+
+        const loadedCenters: Center[] = data.centers
+          .filter((item: Center) => item.is_active !== false)
+          .map(
+            (item: Center) => ({
+              id: String(item.id),
+              project_id: String(item.project_id),
+              center_name: item.center_name,
+              is_active: item.is_active,
+            })
+          );
+
+        if (!cancelled) {
+          setCenters(loadedCenters);
+          setCenterId(loadedCenters[0]?.id ?? '');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setCenters([]);
+          setCenterId('');
+          setCenterError(
+            error instanceof Error
+              ? error.message
+              : 'ارتباط با سرویس مراکز برقرار نشد.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setCenterLoading(false);
+        }
+      }
+    }
+
+    loadCenters();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
   const activeProject = projects.find(
     (project) => project.id === projectId
   );
 
-  const availableCenters = centers[projectId] ?? [];
-
-  const activeCenter = availableCenters.find(
+  const activeCenter = centers.find(
     (center) => center.id === centerId
   );
 
@@ -116,10 +248,10 @@ function Warehouse() {
 
   function handleProjectChange(value: string) {
     setProjectId(value);
-    setCenterId(centers[value]?.[0]?.id ?? '');
     setImportedRows([]);
-    setFileName('');
+    setSearchText('');
     setImportMessage('');
+    setCenterError('');
   }
 
   function downloadTemplate() {
@@ -157,6 +289,7 @@ function Warehouse() {
     ];
 
     const worksheet = XLSX.utils.aoa_to_sheet(rows);
+
     worksheet['!cols'] = [
       { wch: 18 },
       { wch: 35 },
@@ -179,7 +312,6 @@ function Warehouse() {
     setIsReading(true);
     setImportMessage('');
     setImportedRows([]);
-    setFileName(file.name);
 
     try {
       const buffer = await file.arrayBuffer();
@@ -348,13 +480,22 @@ function Warehouse() {
             <span>پروژه</span>
             <select
               value={projectId}
+              disabled={projectLoading || projects.length === 0}
               onChange={(event) =>
                 handleProjectChange(event.target.value)
               }
             >
+              {projectLoading && (
+                <option value="">در حال دریافت پروژه‌ها...</option>
+              )}
+
+              {!projectLoading && projects.length === 0 && (
+                <option value="">پروژه‌ای یافت نشد</option>
+              )}
+
               {projects.map((project) => (
                 <option key={project.id} value={project.id}>
-                  {project.name}
+                  {project.project_name}
                 </option>
               ))}
             </select>
@@ -364,20 +505,41 @@ function Warehouse() {
             <span>مرکز طبخ</span>
             <select
               value={centerId}
+              disabled={centerLoading || centers.length === 0}
               onChange={(event) => {
                 setCenterId(event.target.value);
                 setImportedRows([]);
                 setImportMessage('');
               }}
             >
-              {availableCenters.map((center) => (
+              {centerLoading && (
+                <option value="">در حال دریافت مراکز...</option>
+              )}
+
+              {!centerLoading && centers.length === 0 && (
+                <option value="">مرکزی برای این پروژه یافت نشد</option>
+              )}
+
+              {centers.map((center) => (
                 <option key={center.id} value={center.id}>
-                  {center.name}
+                  {center.center_name}
                 </option>
               ))}
             </select>
           </label>
         </div>
+
+        {projectError && (
+          <div className="warehouse-import-message">
+            خطا در دریافت پروژه‌ها: {projectError}
+          </div>
+        )}
+
+        {centerError && (
+          <div className="warehouse-import-message">
+            خطا در دریافت مراکز: {centerError}
+          </div>
+        )}
       </section>
 
       <section className="warehouse-layout">
@@ -411,7 +573,8 @@ function Warehouse() {
             <div>
               <h2>{activeTitle}</h2>
               <p>
-                {activeProject?.name} · {activeCenter?.name}
+                {activeProject?.project_name ?? '—'} ·{' '}
+                {activeCenter?.center_name ?? '—'}
               </p>
             </div>
 
