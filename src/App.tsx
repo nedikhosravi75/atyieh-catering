@@ -4,6 +4,7 @@ import FoodBank from './FoodBank';
 import Centers from './Centers';
 import MenuPlan from './MenuPlan';
 import FoodDistribution from './FoodDistribution';
+import Warehouse from './Warehouse';
 import './App.css';
 
 const menuItems = [
@@ -141,8 +142,10 @@ function App() {
           ) : activeMenu === 'menu' ? (
             <MenuPlan />
           ) : activeMenu === 'operations' ? (
-            <FoodDistribution />
-          ) : activeMenu === 'dashboard' ? (
+  <FoodDistribution />
+) : activeMenu === 'warehouse' ? (
+  <Warehouse />
+) : activeMenu === 'dashboard' ? (
             <>
               <section className="welcome">
                 <div>
