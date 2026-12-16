@@ -107,12 +107,18 @@ function Warehouse() {
           throw new Error('ساختار پاسخ پروژه‌ها معتبر نیست.');
         }
 
-        const loadedProjects: Project[] = data.projects.map(
-          (item: { id: number | string; project_name: string }) => ({
-            id: String(item.id),
-            project_name: item.project_name,
-          })
-        );
+       const allowedProjectIds = ['1', '2'];
+
+const loadedProjects: Project[] = data.projects
+  .filter((item: { id: number | string }) =>
+    allowedProjectIds.includes(String(item.id))
+  )
+  .map(
+    (item: { id: number | string; project_name: string }) => ({
+      id: String(item.id),
+      project_name: item.project_name,
+    })
+  );
 
         if (!cancelled) {
           setProjects(loadedProjects);
