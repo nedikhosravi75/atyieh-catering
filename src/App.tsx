@@ -16,14 +16,6 @@ const menuItems = [
   { id: 'reports', icon: '▧', label: 'گزارش‌ها و تحلیل' },
 ];
 
-const roleNames: Record<string, string> = {
-  manager: 'مدیر شرکت',
-  project: 'مدیر پروژه',
-  kitchen: 'مسئول مرکز طبخ',
-  warehouse: 'انباردار',
-  observer: 'ناظر و کنترل‌کننده',
-};
-
 function App() {
   const [activeMenu, setActiveMenu] = useState('dashboard');
 const [baseSection, setBaseSection] = useState('foods');
@@ -33,7 +25,22 @@ const [username, setUsername] = useState('');
 const [password, setPassword] = useState('');
 const [loginError, setLoginError] = useState('');
 const [loginLoading, setLoginLoading] = useState(false);
+  const handleLogin = async () => {
+    setLoginLoading(true);
+    setLoginError('');
 
+    try {
+      const authenticatedUser = await login(username.trim(), password);
+      setUser(authenticatedUser);
+      setPassword('');
+    } catch (error) {
+      setLoginError(
+        error instanceof Error ? error.message : 'ورود ناموفق بود. دوباره تلاش کنید.'
+      );
+    } finally {
+      setLoginLoading(false);
+    }
+  };
   const activeLabel =
     menuItems.find((item) => item.id === activeMenu)?.label ?? 'داشبورد';
 
@@ -98,27 +105,6 @@ const [loginLoading, setLoginLoading] = useState(false);
             <div className="project-chip">
               <span className="project-dot" />
               پروژه ورق خودرو چهارمحال
-            </div>
-
-            <div className="user-profile">
-              <div className="avatar">م</div>
-
-              <div className="user-info">
-                <strong>مدیر سامانه</strong>
-                <small>{roleNames[role]}</small>
-              </div>
-
-              <select
-                aria-label="انتخاب نقش نمایشی"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              >
-                {Object.entries(roleNames).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
         </header>
