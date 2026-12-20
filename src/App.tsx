@@ -41,9 +41,64 @@ const [loginLoading, setLoginLoading] = useState(false);
       setLoginLoading(false);
     }
   };
+    const handleLogout = () => {
+    clearAuthToken();
+    setUser(null);
+    setUsername('');
+    setPassword('');
+    setActiveMenu('dashboard');
+  };
   const activeLabel =
     menuItems.find((item) => item.id === activeMenu)?.label ?? 'داشبورد';
+  if (!user) {
+    return (
+      <div className="app login-page" dir="rtl">
+        <div className="login-card">
+          <img
+            src="/atyieh-logo.png"
+            alt="لوگوی آتیه تعاون سپاهان"
+            className="brand-logo"
+          />
 
+          <h1>ورود به سامانه</h1>
+          <p>سامانه مدیریت عملیات طبخ و توزیع غذا</p>
+
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleLogin();
+            }}
+          >
+            <label>نام کاربری</label>
+            <input
+              type="text"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="username"
+              required
+            />
+
+            <label>رمز عبور</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password"
+              required
+            />
+
+            {loginError && (
+              <div className="login-error">{loginError}</div>
+            )}
+
+            <button type="submit" disabled={loginLoading}>
+              {loginLoading ? 'در حال ورود...' : 'ورود به سامانه'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="app" dir="rtl">
       <aside className="sidebar">
@@ -101,10 +156,25 @@ const [loginLoading, setLoginLoading] = useState(false);
             <strong>{activeLabel}</strong>
           </div>
 
-          <div className="topbar-left">
+                    <div className="topbar-left">
             <div className="project-chip">
               <span className="project-dot" />
               پروژه ورق خودرو چهارمحال
+            </div>
+
+            <div className="user-profile">
+              <div className="avatar">
+                {user.full_name?.charAt(0) || 'ک'}
+              </div>
+
+              <div className="user-info">
+                <strong>{user.full_name}</strong>
+                <small>{user.role_name || 'کاربر سامانه'}</small>
+              </div>
+
+              <button type="button" onClick={handleLogout}>
+                خروج
+              </button>
             </div>
           </div>
         </header>
