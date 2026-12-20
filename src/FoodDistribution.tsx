@@ -1,4 +1,4 @@
-
+import { apiFetch } from './auth';
 import { useEffect, useMemo, useState } from 'react';
 import DateObject from 'react-date-object';
 import persian from 'react-date-object/calendars/persian';
@@ -7,7 +7,6 @@ import { ALLOWED_PROJECTS } from './projectConfig';
 import './FoodDistribution.css';
 import PersianDatePicker from './PersianDatePicker';
 
-const API = 'https://atyieh-food-api-v2.weblines.ir';
 const TOLERANCE_PERCENT = 15;
 
 const KNOWN_CENTERS: Center[] = [
@@ -205,7 +204,7 @@ async function apiRequest<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
+  const response = await apiFetch(path, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
