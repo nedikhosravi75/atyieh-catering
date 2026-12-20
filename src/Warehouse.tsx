@@ -1,9 +1,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from './auth';
 import * as XLSX from 'xlsx';
 import './Warehouse.css';
-
-const API_BASE = 'https://atyieh-food-api-v2.weblines.ir';
 
 type WarehouseSection =
   | 'dashboard'
@@ -108,7 +107,7 @@ function Warehouse() {
       setProjectError('');
 
       try {
-        const response = await fetch(`${API_BASE}/api/projects`);
+        const response = await apiFetch('/api/projects');
 
         if (!response.ok) {
           throw new Error('دریافت فهرست پروژه‌ها با خطا مواجه شد.');
@@ -188,9 +187,9 @@ function Warehouse() {
       setCenterId('');
 
       try {
-        const response = await fetch(
-          `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/centers`
-        );
+        const response = await apiFetch(
+  `/api/projects/${encodeURIComponent(projectId)}/centers`
+);
 
         if (!response.ok) {
           throw new Error('دریافت مراکز پروژه با خطا مواجه شد.');
@@ -255,10 +254,9 @@ function Warehouse() {
       setIngredients([]);
 
       try {
-        const response = await fetch(
-          `${API_BASE}/api/projects/${encodeURIComponent(projectId)}/ingredients`
-        );
-
+        const response = await apiFetch(
+  `/api/projects/${encodeURIComponent(projectId)}/ingredients`
+);
         if (!response.ok) {
           throw new Error('دریافت فهرست مواد اولیه با خطا مواجه شد.');
         }
