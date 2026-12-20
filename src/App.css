@@ -752,3 +752,195 @@ button {
 .welcome p {
   text-align: center;
 }
+
+/* =====================================
+   ATYEH - LOGIN PAGE
+===================================== */
+
+.login-page {
+  min-height: 100vh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 35px 20px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(181, 31, 50, 0.07), transparent 35%),
+    radial-gradient(ellipse at 88% 82%, rgba(150, 155, 165, 0.13), transparent 38%),
+    linear-gradient(135deg, #f8f9fa, #eef0f3);
+}
+
+/* Decorative background */
+.login-page::before {
+  content: "";
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border: 1px solid rgba(181, 31, 50, 0.12);
+  border-radius: 50%;
+  top: -270px;
+  right: -130px;
+  box-shadow:
+    0 0 0 35px rgba(181, 31, 50, 0.025),
+    0 0 0 75px rgba(181, 31, 50, 0.02);
+}
+
+.login-page::after {
+  content: "";
+  position: absolute;
+  width: 480px;
+  height: 480px;
+  border: 1px solid rgba(130, 137, 148, 0.17);
+  border-radius: 50%;
+  bottom: -300px;
+  left: -120px;
+  box-shadow:
+    0 0 0 35px rgba(130, 137, 148, 0.035),
+    0 0 0 75px rgba(130, 137, 148, 0.025);
+}
+
+/* Login card */
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  padding: 38px 42px 32px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(225, 227, 231, 0.9);
+  border-radius: 22px;
+  box-shadow:
+    0 20px 60px rgba(38, 42, 52, 0.08),
+    0 3px 12px rgba(38, 42, 52, 0.03);
+  text-align: center;
+}
+
+/* Company logo */
+.login-card .brand-logo {
+  display: block;
+  width: 165px;
+  height: 105px;
+  object-fit: contain;
+  margin: 0 auto 12px;
+}
+
+/* Kitchen decorative symbol */
+.login-card::before {
+  content: "♨";
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  color: #a91e31;
+  font-size: 37px;
+  background: linear-gradient(145deg, #fff5f5, #f5e6e8);
+  border: 1px solid #f0dadd;
+}
+
+.login-card h1 {
+  margin: 0 0 10px;
+  color: #34363c;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.login-card > p {
+  margin: 0 0 30px;
+  color: #92959d;
+  font-size: 12px;
+  line-height: 2;
+}
+
+.login-card form {
+  display: flex;
+  flex-direction: column;
+  text-align: right;
+  gap: 10px;
+}
+
+.login-card label {
+  margin-top: 8px;
+  color: #555963;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.login-card input {
+  width: 100%;
+  height: 49px;
+  padding: 0 15px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  outline: none;
+  background: #fafbfc;
+  color: #34363c;
+  font-family: inherit;
+  font-size: 13px;
+  transition: .2s ease;
+}
+
+.login-card input:focus {
+  border-color: #b51f32;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(181, 31, 50, 0.08);
+}
+
+.login-card form button {
+  width: 100%;
+  height: 49px;
+  margin-top: 17px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #a51d30, #c23b4c);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 7px 17px rgba(169, 30, 49, 0.18);
+  transition: .2s ease;
+}
+
+.login-card form button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(169, 30, 49, 0.25);
+}
+
+.login-card form button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.login-error {
+  padding: 11px 13px;
+  border: 1px solid #f0caca;
+  border-radius: 9px;
+  background: #fff3f3;
+  color: #b51f32;
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .login-page {
+    padding: 20px 15px;
+  }
+
+  .login-card {
+    padding: 30px 23px;
+    border-radius: 17px;
+  }
+
+  .login-card .brand-logo {
+    width: 145px;
+    height: 90px;
+  }
+
+  .login-card h1 {
+    font-size: 20px;
+  }
+}
