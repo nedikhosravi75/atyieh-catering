@@ -1,5 +1,5 @@
-
 import { useState } from 'react';
+import { login, clearAuthToken, type AuthUser } from './auth';
 import FoodBank from './FoodBank';
 import Centers from './Centers';
 import MenuPlan from './MenuPlan';
@@ -26,8 +26,13 @@ const roleNames: Record<string, string> = {
 
 function App() {
   const [activeMenu, setActiveMenu] = useState('dashboard');
-  const [role, setRole] = useState('manager');
-  const [baseSection, setBaseSection] = useState('foods');
+const [baseSection, setBaseSection] = useState('foods');
+
+const [user, setUser] = useState<AuthUser | null>(null);
+const [username, setUsername] = useState('');
+const [password, setPassword] = useState('');
+const [loginError, setLoginError] = useState('');
+const [loginLoading, setLoginLoading] = useState(false);
 
   const activeLabel =
     menuItems.find((item) => item.id === activeMenu)?.label ?? 'داشبورد';
