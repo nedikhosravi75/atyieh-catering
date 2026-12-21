@@ -362,68 +362,87 @@ function Warehouse() {
     setCenterError('');
     setIngredientError('');
   }
+function downloadTemplate() {
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    excelHeaders,
+    ['ING-001', 'نمونه کالا', 'کیلوگرم', 0],
+  ]);
 
-  function downloadTemplate() {
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      excelHeaders,
-      ['ING-001', 'نمونه کالا', 'کیلوگرم', 0],
-    ]);
+  worksheet['!cols'] = [
+    { wch: 18 },
+    { wch: 35 },
+    { wch: 18 },
+    { wch: 24 },
+  ];
 
-    worksheet['!cols'] = [
-      { wch: 18 },
-      { wch: 35 },
-      { wch: 18 },
-      { wch: 24 },
-    ];
+  const workbook = XLSX.utils.book_new();
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'قالب موجودی');
-    XLSX.writeFile(workbook, 'قالب_ورود_اطلاعات_انبار.xlsx');
+  workbook.Workbook = workbook.Workbook || {};
+  workbook.Workbook.Views = [{ RTL: true }];
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    worksheet,
+    'قالب موجودی'
+  );
+
+  XLSX.writeFile(
+    workbook,
+    'قالب_ورود_اطلاعات_انبار.xlsx'
+  );
   }
 
   // خروجی اکسل از پیش‌نمایش یا فهرست مواد اولیه
   function exportPreview() {
-    const rowsToExport = showingExcelPreview
-      ? filteredImportedRows.map((row) => [
-          row.code,
-          row.name,
-          row.unit,
-          row.quantity,
-        ])
-      : filteredIngredients.map((item) => [
-          item.ingredient_code,
-          item.ingredient_name,
-          item.unit,
-          '',
-        ]);
+  const rowsToExport = showingExcelPreview
+    ? filteredImportedRows.map((row) => [
+        row.code,
+        row.name,
+        row.unit,
+        row.quantity,
+      ])
+    : filteredIngredients.map((item) => [
+        item.ingredient_code,
+        item.ingredient_name,
+        item.unit,
+        '',
+      ]);
 
-    if (rowsToExport.length === 0) {
-      setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
-      return;
-    }
-
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      excelHeaders,
-      ...rowsToExport,
-    ]);
-
-    worksheet['!cols'] = [
-      { wch: 18 },
-      { wch: 35 },
-      { wch: 18 },
-      { wch: 24 },
-    ];
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'اطلاعات انبار');
-
-    XLSX.writeFile(
-      workbook,
-      showingExcelPreview
-        ? 'پیش_نمایش_اطلاعات_انبار.xlsx'
-        : 'فهرست_مواد_اولیه.xlsx'
-    );
+  if (rowsToExport.length === 0) {
+    setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
+    return;
   }
+
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    excelHeaders,
+    ...rowsToExport,
+  ]);
+
+  worksheet['!cols'] = [
+    { wch: 18 },
+    { wch: 35 },
+    { wch: 18 },
+    { wch: 24 },
+  ];
+
+  const workbook = XLSX.utils.book_new();
+
+  workbook.Workbook = workbook.Workbook || {};
+  workbook.Workbook.Views = [{ RTL: true }];
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    worksheet,
+    'اطلاعات انبار'
+  );
+
+  XLSX.writeFile(
+    workbook,
+    showingExcelPreview
+      ? 'پیش_نمایش_اطلاعات_انبار.xlsx'
+      : 'فهرست_مواد_اولیه.xlsx'
+  );
+}
 
   async function handleExcelImport(
     event: React.ChangeEvent<HTMLInputElement>
@@ -880,7 +899,7 @@ function Warehouse() {
                     تعداد مواد اولیه فعال پروژه: {ingredients.length}
                   </span>
                   <span>
-                    اطلاعات کاتالوگ از دیتابیس دریافت شده است.
+                    فهرست مواد اولیه از دیتابیس دریافت شده است.
                   </span>
                 </div>
               )}
@@ -965,11 +984,7 @@ function Warehouse() {
                           <td>{item.ingredient_name}</td>
                           <td>{item.unit || '—'}</td>
                           <td>—</td>
-                          <td>
-                            <span className="warehouse-row-valid">
-                              ثبت‌شده در کاتالوگ
-                            </span>
-                          </td>
+                        <td>—</td>
                         </tr>
                       ))
                     )}
