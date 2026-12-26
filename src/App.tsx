@@ -1,5 +1,12 @@
-import { useState } from 'react';
-import { login, clearAuthToken, type AuthUser } from './auth';
+
+import { useEffect, useState } from 'react';
+import {
+  login,
+  clearAuthToken,
+  restoreSession,
+  type AuthUser,
+} from './auth';
+
 import FoodBank from './FoodBank';
 import Centers from './Centers';
 import MenuPlan from './MenuPlan';
@@ -18,38 +25,104 @@ const menuItems = [
 
 function App() {
   const [activeMenu, setActiveMenu] = useState('dashboard');
-const [baseSection, setBaseSection] = useState('foods');
+  const [baseSection, setBaseSection] = useState('foods');
 
-const [user, setUser] = useState<AuthUser | null>(null);
-const [username, setUsername] = useState('');
-const [password, setPassword] = useState('');
-const [loginError, setLoginError] = useState('');
-const [loginLoading, setLoginLoading] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+
+  // بازیابی نشست کاربر هنگام بارگذاری برنامه
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkSession = async () => {
+      try {
+        const restoredUser = await restoreSession();
+
+        if (isMounted) {
+          setUser(restoredUser);
+        }
+      } catch {
+        clearAuthToken();
+
+        if (isMounted) {
+          setUser(null);
+        }
+      } finally {
+        if (isMounted) {
+          setIsCheckingSession(false);
+        }
+      }
+    };
+
+    void checkSession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // ورود کاربر
   const handleLogin = async () => {
+    if (loginLoading) return;
+
     setLoginLoading(true);
     setLoginError('');
 
     try {
       const authenticatedUser = await login(username.trim(), password);
+
       setUser(authenticatedUser);
       setPassword('');
+      setUsername('');
+      setActiveMenu('dashboard');
     } catch (error) {
       setLoginError(
-        error instanceof Error ? error.message : 'ورود ناموفق بود. دوباره تلاش کنید.'
+        error instanceof Error
+          ? error.message
+          : 'ورود ناموفق بود. دوباره تلاش کنید.'
       );
     } finally {
       setLoginLoading(false);
     }
   };
-    const handleLogout = () => {
+
+  // خروج کاربر
+  const handleLogout = () => {
     clearAuthToken();
     setUser(null);
     setUsername('');
     setPassword('');
+    setLoginError('');
     setActiveMenu('dashboard');
+    setBaseSection('foods');
   };
+
   const activeLabel =
     menuItems.find((item) => item.id === activeMenu)?.label ?? 'داشبورد';
+
+  // نمایش وضعیت بررسی نشست
+  if (isCheckingSession) {
+    return (
+      <div className="app login-page" dir="rtl">
+        <div className="login-card">
+          <img
+            src="/atyieh-logo.png"
+            alt="لوگوی آتیه تعاون سپاهان"
+            className="brand-logo"
+          />
+          <h1>آتیه تعاون سپاهان</h1>
+          <p>در حال بررسی اعتبار نشست کاربری...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // صفحه ورود
   if (!user) {
     return (
       <div className="app login-page" dir="rtl">
@@ -69,26 +142,32 @@ const [loginLoading, setLoginLoading] = useState(false);
               void handleLogin();
             }}
           >
-            <label>نام کاربری</label>
+            <label htmlFor="username">نام کاربری</label>
             <input
+              id="username"
               type="text"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               autoComplete="username"
               required
+              disabled={loginLoading}
             />
 
-            <label>رمز عبور</label>
+            <label htmlFor="password">رمز عبور</label>
             <input
+              id="password"
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
               required
+              disabled={loginLoading}
             />
 
             {loginError && (
-              <div className="login-error">{loginError}</div>
+              <div className="login-error" role="alert">
+                {loginError}
+              </div>
             )}
 
             <button type="submit" disabled={loginLoading}>
@@ -99,6 +178,8 @@ const [loginLoading, setLoginLoading] = useState(false);
       </div>
     );
   }
+
+  // سامانه پس از ورود
   return (
     <div className="app" dir="rtl">
       <aside className="sidebar">
@@ -123,12 +204,17 @@ const [loginLoading, setLoginLoading] = useState(false);
           {menuItems.map((item) => (
             <button
               key={item.id}
-              className={`menu-item ${activeMenu === item.id ? 'active' : ''}`}
+              type="button"
+              className={`menu-item ${
+                activeMenu === item.id ? 'active' : ''
+              }`}
               onClick={() => setActiveMenu(item.id)}
             >
               <span className="menu-icon">{item.icon}</span>
               <span>{item.label}</span>
-              {activeMenu === item.id && <span className="active-line" />}
+              {activeMenu === item.id && (
+                <span className="active-line" />
+              )}
             </button>
           ))}
         </nav>
@@ -156,7 +242,7 @@ const [loginLoading, setLoginLoading] = useState(false);
             <strong>{activeLabel}</strong>
           </div>
 
-                    <div className="topbar-left">
+          <div className="topbar-left">
             <div className="project-chip">
               <span className="project-dot" />
               پروژه ورق خودرو چهارمحال
@@ -184,14 +270,20 @@ const [loginLoading, setLoginLoading] = useState(false);
             <div className="base-page">
               <div className="base-tabs">
                 <button
-                  className={`base-tab ${baseSection === 'foods' ? 'active' : ''}`}
+                  type="button"
+                  className={`base-tab ${
+                    baseSection === 'foods' ? 'active' : ''
+                  }`}
                   onClick={() => setBaseSection('foods')}
                 >
                   بانک غذاها
                 </button>
 
                 <button
-                  className={`base-tab ${baseSection === 'centers' ? 'active' : ''}`}
+                  type="button"
+                  className={`base-tab ${
+                    baseSection === 'centers' ? 'active' : ''
+                  }`}
                   onClick={() => setBaseSection('centers')}
                 >
                   مدیریت مراکز طبخ
@@ -203,27 +295,25 @@ const [loginLoading, setLoginLoading] = useState(false);
           ) : activeMenu === 'menu' ? (
             <MenuPlan />
           ) : activeMenu === 'operations' ? (
-  <FoodDistribution />
-) : activeMenu === 'warehouse' ? (
-  <Warehouse />
-) : activeMenu === 'dashboard' ? (
+            <FoodDistribution />
+          ) : activeMenu === 'warehouse' ? (
+            <Warehouse />
+          ) : activeMenu === 'dashboard' ? (
             <>
               <section className="welcome">
                 <div>
                   <span className="eyebrow">
-                  ATYEH TAAAVON SEPAHAN
+                    ATYEH TAAAVON SEPAHAN
                   </span>
 
                   <h1>مدیریت راهبردی خدمات طبخ و توزیع غذا</h1>
 
                   <p>
-                  <strong>یکپارچگی در تصمیم؛ تعالی در عملکرد</strong>
+                    <strong>یکپارچگی در تصمیم؛ تعالی در عملکرد</strong>
                     <br />
-                  برای یک راه موفقیت تا بی نهایت . . .
+                    برای یک راه موفقیت تا بی نهایت . . .
                   </p>
                 </div>
-
-                
               </section>
 
               <section className="section-heading">
@@ -232,7 +322,9 @@ const [loginLoading, setLoginLoading] = useState(false);
                   <p>خلاصه وضعیت پروژه ورق خودرو چهارمحال</p>
                 </div>
 
-                <span className="date-label">دوره جاری · آبان ۱۴۰۵</span>
+                <span className="date-label">
+                  دوره جاری · آبان ۱۴۰۵
+                </span>
               </section>
 
               <section className="stats-grid">
@@ -310,11 +402,14 @@ const [loginLoading, setLoginLoading] = useState(false);
                       },
                     ].map((action) => (
                       <button
+                        type="button"
                         className="quick-action"
                         key={action.id}
                         onClick={() => setActiveMenu(action.id)}
                       >
-                        <span className="quick-icon">{action.icon}</span>
+                        <span className="quick-icon">
+                          {action.icon}
+                        </span>
 
                         <span className="quick-text">
                           <strong>{action.title}</strong>
@@ -364,7 +459,9 @@ const [loginLoading, setLoginLoading] = useState(false);
               </section>
 
               <footer className="page-footer">
-                <span>آتیه؛ برای یک راه موفقیت تا بی‌نهایت</span>
+                <span>
+                  آتیه؛ برای یک راه موفقیت تا بی‌نهایت
+                </span>
                 <span>
                   مدیریت عملیات طبخ و توزیع غذا | نسخه آزمایشی ۰.۱
                 </span>
