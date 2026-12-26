@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import * as XLSX from 'xlsx';
+import { apiFetch } from './auth';
 import './FoodBank.css';
 
-const API_URL = 'https://atyieh-food-api-v2.weblines.ir';
 const FOOD_PROJECT_IDS = ['1', '2'];
 
 type Project = {
@@ -42,23 +42,54 @@ type FoodForm = {
   subcategoryId: string;
 };
 
+type ApiProject = {
+  id: number | string;
+  project_name: string;
+};
+
+type ApiFood = {
+  id: number | string;
+  project_id: number | string;
+  food_code: string;
+  food_name: string;
+  category_name?: string | null;
+  subcategory_name?: string | null;
+  category_id: number | string | null;
+  subcategory_id: number | string | null;
+  is_active: boolean;
+};
+
+type ApiCategory = {
+  id: number | string;
+  category_name: string;
+};
+
 const normalize = (value: unknown) =>
   String(value ?? '').trim().replace(/\s+/g, ' ');
 
-async function apiRequest(path: string, options: RequestInit = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
+async function apiRequest(
+  path: string,
+  options: RequestInit = {}
+): Promise<any> {
+  const headers = new Headers(options.headers);
+
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await apiFetch(path, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
+    headers,
   });
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     throw new Error(
-      data.message || `خطا در ارتباط با سرور (${response.status})`
+      data.message ||
+        (response.status === 401
+          ? 'نشست کاربری معتبر نیست. لطفاً خارج شوید و دوباره وارد سامانه شوید.'
+          : `خطا در ارتباط با سرور (${response.status})`)
     );
   }
 
@@ -73,6 +104,7 @@ function FoodBank() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
 
+  const [projectsLoading, setProjectsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -97,49 +129,90 @@ function FoodBank() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const selectedProjectName =
-    projects.find((project) => project.id === selectedProject)?.project_name || '';
+    projects.find((project) => project.id === selectedProject)
+      ?.project_name || '';
 
-  // دریافت پروژه‌های غذایی
+  function showMessage(text: string, isError = false) {
+    setMessage(text);
+    setMessageError(isError);
+  }
+
+  // دریافت پروژه‌های مجاز
   useEffect(() => {
+    let cancelled = false;
+
     async function loadProjects() {
+      setProjectsLoading(true);
+
       try {
         const data = await apiRequest('/api/projects');
 
-        const allProjects: Project[] = (data.projects || []).map(
-          (project: any) => ({
-            id: String(project.id),
-            project_name: project.project_name,
-          })
-        );
+        const allProjects: Project[] = (
+          Array.isArray(data.projects) ? data.projects : []
+        ).map((project: ApiProject) => ({
+          id: String(project.id),
+          project_name: normalize(project.project_name),
+        }));
 
         const foodProjects = allProjects.filter((project) =>
           FOOD_PROJECT_IDS.includes(project.id)
         );
 
+        if (cancelled) return;
+
         setProjects(foodProjects);
 
-        if (
-          foodProjects.length &&
-          !foodProjects.some((project) => project.id === selectedProject)
-        ) {
-          setSelectedProject(foodProjects[0].id);
+        if (foodProjects.length > 0) {
+          setSelectedProject((current) =>
+            foodProjects.some((project) => project.id === current)
+              ? current
+              : foodProjects[0].id
+          );
+        } else {
+          setSelectedProject('');
+          setFoods([]);
+          setCategories([]);
+          showMessage('هیچ‌یک از پروژه‌های مجاز در سرور پیدا نشد.', true);
         }
       } catch (error) {
-        setMessage(
-          error instanceof Error ? error.message : 'دریافت پروژه‌ها ناموفق بود.'
+        if (cancelled) return;
+
+        setProjects([]);
+        setSelectedProject('');
+        setFoods([]);
+        setCategories([]);
+
+        showMessage(
+          error instanceof Error
+            ? error.message
+            : 'دریافت فهرست پروژه‌ها ناموفق بود.',
+          true
         );
-        setMessageError(true);
+      } finally {
+        if (!cancelled) setProjectsLoading(false);
       }
     }
 
     loadProjects();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // دریافت گروه‌ها و غذاهای پروژه انتخاب‌شده
+  // دریافت غذاها و گروه‌های پروژه انتخاب‌شده
   async function loadProjectData(projectId: string) {
-    if (!projectId) return;
+    if (!projectId) {
+      setFoods([]);
+      setCategories([]);
+      setSubcategories([]);
+      return;
+    }
 
     setLoading(true);
+    setFoods([]);
+    setCategories([]);
+    setSubcategories([]);
 
     try {
       const [foodData, categoryData] = await Promise.all([
@@ -148,35 +221,41 @@ function FoodBank() {
       ]);
 
       setFoods(
-        (foodData.foods || []).map((item: any): Food => ({
-          id: String(item.id),
-          project_id: String(item.project_id),
-          code: normalize(item.food_code),
-          name: normalize(item.food_name),
-          group: normalize(item.category_name),
-          subgroup: normalize(item.subcategory_name),
-          categoryId: String(item.category_id),
-          subcategoryId: String(item.subcategory_id),
-          active: item.is_active === true,
-        }))
+        (Array.isArray(foodData.foods) ? foodData.foods : []).map(
+          (item: ApiFood): Food => ({
+            id: String(item.id),
+            project_id: String(item.project_id),
+            code: normalize(item.food_code),
+            name: normalize(item.food_name),
+            group: normalize(item.category_name),
+            subgroup: normalize(item.subcategory_name),
+            categoryId: String(item.category_id ?? ''),
+            subcategoryId: String(item.subcategory_id ?? ''),
+            active: item.is_active === true,
+          })
+        )
       );
 
       setCategories(
-        (categoryData.categories || []).map((item: any) => ({
+        (Array.isArray(categoryData.categories)
+          ? categoryData.categories
+          : []
+        ).map((item: ApiCategory) => ({
           id: String(item.id),
           category_name: normalize(item.category_name),
         }))
       );
-
-      setSubcategories([]);
     } catch (error) {
       setFoods([]);
       setCategories([]);
       setSubcategories([]);
-      setMessage(
-        error instanceof Error ? error.message : 'دریافت اطلاعات ناموفق بود.'
+
+      showMessage(
+        error instanceof Error
+          ? error.message
+          : 'دریافت اطلاعات پروژه ناموفق بود.',
+        true
       );
-      setMessageError(true);
     } finally {
       setLoading(false);
     }
@@ -201,25 +280,27 @@ function FoodBank() {
       );
 
       setSubcategories(
-        (data.subcategories || []).map((item: any) => ({
-          id: String(item.id),
-          category_id: String(item.category_id),
-          subcategory_name: normalize(item.subcategory_name),
-        }))
+        (Array.isArray(data.subcategories) ? data.subcategories : []).map(
+          (item: any) => ({
+            id: String(item.id),
+            category_id: String(item.category_id),
+            subcategory_name: normalize(item.subcategory_name),
+          })
+        )
       );
     } catch (error) {
       setSubcategories([]);
-      setMessage(
-        error instanceof Error ? error.message : 'دریافت زیرگروه‌ها ناموفق بود.'
+
+      showMessage(
+        error instanceof Error
+          ? error.message
+          : 'دریافت زیرگروه‌ها ناموفق بود.',
+        true
       );
-      setMessageError(true);
     }
   }
 
-  const groups = useMemo(
-    () => categories,
-    [categories]
-  );
+  const groups = useMemo(() => categories, [categories]);
 
   const filteredSubcategories = useMemo(
     () =>
@@ -271,11 +352,6 @@ function FoodBank() {
     });
   }, [foods, search, groupFilter, subgroupFilter, statusFilter]);
 
-  function showMessage(text: string, isError = false) {
-    setMessage(text);
-    setMessageError(isError);
-  }
-
   function handleProjectChange(projectId: string) {
     setSelectedProject(projectId);
     setSearch('');
@@ -284,6 +360,7 @@ function FoodBank() {
     setStatusFilter('فعال');
     setShowForm(false);
     setEditingFood(null);
+    setSubcategories([]);
     setMessage('');
   }
 
@@ -346,7 +423,10 @@ function FoodBank() {
     const name = normalize(form.name);
 
     if (!code || !name || !form.categoryId || !form.subcategoryId) {
-      showMessage('کد، نام، گروه اصلی و زیرگروه غذا الزامی است.', true);
+      showMessage(
+        'کد، نام، گروه اصلی و زیرگروه غذا الزامی است.',
+        true
+      );
       return;
     }
 
@@ -357,7 +437,10 @@ function FoodBank() {
     );
 
     if (duplicate) {
-      showMessage('این کد غذا در بانک همین پروژه قبلاً ثبت شده است.', true);
+      showMessage(
+        'این کد غذا در بانک همین پروژه قبلاً ثبت شده است.',
+        true
+      );
       return;
     }
 
@@ -383,10 +466,13 @@ function FoodBank() {
 
         showMessage('اطلاعات غذا با موفقیت ویرایش شد.');
       } else {
-        await apiRequest(`/api/projects/${selectedProject}/foods`, {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
+        await apiRequest(
+          `/api/projects/${selectedProject}/foods`,
+          {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          }
+        );
 
         showMessage('غذای جدید با موفقیت ثبت شد.');
       }
@@ -396,7 +482,9 @@ function FoodBank() {
       await loadProjectData(selectedProject);
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : 'ذخیره اطلاعات ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'ذخیره اطلاعات ناموفق بود.',
         true
       );
     } finally {
@@ -429,7 +517,9 @@ function FoodBank() {
       await loadProjectData(selectedProject);
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : 'تغییر وضعیت ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'تغییر وضعیت ناموفق بود.',
         true
       );
     }
@@ -488,7 +578,9 @@ function FoodBank() {
         if (!code && !name && !group && !subgroup) return;
 
         if (!code || !name || !group || !subgroup) {
-          errors.push(`ردیف ${index + 2}: کد، نام، گروه و زیرگروه الزامی است.`);
+          errors.push(
+            `ردیف ${index + 2}: کد، نام، گروه و زیرگروه الزامی است.`
+          );
           return;
         }
 
@@ -502,7 +594,9 @@ function FoodBank() {
         );
 
         if (!category) {
-          errors.push(`ردیف ${index + 2}: گروه «${group}» در دیتابیس وجود ندارد.`);
+          errors.push(
+            `ردیف ${index + 2}: گروه «${group}» در دیتابیس وجود ندارد.`
+          );
           return;
         }
 
@@ -554,16 +648,18 @@ function FoodBank() {
 
       showMessage(
         `ورود اطلاعات با موفقیت انجام شد.\n` +
-        `${result.inserted} غذای جدید ثبت شد.\n` +
-        `${result.updated} غذا به‌روزرسانی شد.\n` +
-        `${errors.length} ردیف دارای خطا بود.` +
-        (errors.length
-          ? `\n\nجزئیات خطاها:\n${errors.slice(0, 5).join('\n')}`
-          : '')
+          `${result.inserted} غذای جدید ثبت شد.\n` +
+          `${result.updated} غذا به‌روزرسانی شد.\n` +
+          `${errors.length} ردیف دارای خطا بود.` +
+          (errors.length
+            ? `\n\nجزئیات خطاها:\n${errors.slice(0, 5).join('\n')}`
+            : '')
       );
     } catch (error) {
       showMessage(
-        error instanceof Error ? error.message : 'ورود فایل ناموفق بود.',
+        error instanceof Error
+          ? error.message
+          : 'ورود فایل ناموفق بود.',
         true
       );
     } finally {
@@ -575,7 +671,7 @@ function FoodBank() {
     }
   }
 
-  // خروجی Excel
+  // خروجی Excel با تنظیم راست‌چین
   function exportExcel() {
     const rows = foods.map((food) => ({
       'کد غذا': food.code,
@@ -586,6 +682,21 @@ function FoodBank() {
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
+
+    worksheet['!views'] = [
+      {
+        rightToLeft: true,
+      },
+    ];
+
+    worksheet['!cols'] = [
+      { wch: 16 },
+      { wch: 30 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 14 },
+    ];
+
     const workbook = XLSX.utils.book_new();
 
     XLSX.utils.book_append_sheet(
@@ -618,7 +729,12 @@ function FoodBank() {
         <button
           className="food-primary-btn"
           onClick={openNewForm}
-          disabled={loading || saving || !selectedProject}
+          disabled={
+            loading ||
+            saving ||
+            projectsLoading ||
+            !selectedProject
+          }
         >
           + افزودن غذای جدید
         </button>
@@ -641,6 +757,7 @@ function FoodBank() {
         <select
           value={selectedProject}
           onChange={(e) => handleProjectChange(e.target.value)}
+          disabled={projectsLoading || projects.length === 0}
           style={{
             width: '100%',
             maxWidth: 430,
@@ -650,6 +767,14 @@ function FoodBank() {
             fontFamily: 'inherit',
           }}
         >
+          {projects.length === 0 && (
+            <option value="">
+              {projectsLoading
+                ? 'در حال دریافت پروژه‌ها...'
+                : 'پروژه‌ای یافت نشد'}
+            </option>
+          )}
+
           {projects.map((project) => (
             <option key={project.id} value={project.id}>
               {project.project_name}
@@ -676,7 +801,9 @@ function FoodBank() {
         <div className="food-stat">
           <span>گروه‌های غذایی</span>
           <strong>
-            {new Set(foods.map((food) => food.group)).size.toLocaleString('fa-IR')}
+            {new Set(foods.map((food) => food.group)).size.toLocaleString(
+              'fa-IR'
+            )}
           </strong>
         </div>
       </div>
@@ -702,7 +829,7 @@ function FoodBank() {
         <button
           className="food-secondary-btn"
           onClick={() => fileRef.current?.click()}
-          disabled={saving || loading}
+          disabled={saving || loading || !selectedProject}
         >
           انتخاب فایل Excel
         </button>
@@ -710,7 +837,7 @@ function FoodBank() {
         <button
           className="food-export-btn"
           onClick={exportExcel}
-          disabled={loading}
+          disabled={loading || foods.length === 0}
         >
           خروجی Excel
         </button>
@@ -786,7 +913,9 @@ function FoodBank() {
               گروه اصلی
               <select
                 value={form.categoryId}
-                onChange={(e) => handleCategoryChange(e.target.value)}
+                onChange={(e) =>
+                  handleCategoryChange(e.target.value)
+                }
                 disabled={saving}
                 required
               >
@@ -805,7 +934,10 @@ function FoodBank() {
               <select
                 value={form.subcategoryId}
                 onChange={(e) =>
-                  setForm({ ...form, subcategoryId: e.target.value })
+                  setForm({
+                    ...form,
+                    subcategoryId: e.target.value,
+                  })
                 }
                 disabled={!form.categoryId || saving}
                 required
@@ -870,7 +1002,10 @@ function FoodBank() {
             <option value="همه گروه‌ها">همه گروه‌ها</option>
 
             {groups.map((category) => (
-              <option key={category.id} value={category.category_name}>
+              <option
+                key={category.id}
+                value={category.category_name}
+              >
                 {category.category_name}
               </option>
             ))}
@@ -955,19 +1090,23 @@ function FoodBank() {
                         onClick={() => toggleFood(food)}
                         disabled={saving}
                       >
-                        {food.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+                        {food.active
+                          ? 'غیرفعال‌سازی'
+                          : 'فعال‌سازی'}
                       </button>
                     </div>
                   </td>
                 </tr>
               ))}
 
-              {!loading && filteredFoods.length === 0 && (
+              {!loading && !projectsLoading && filteredFoods.length === 0 && (
                 <tr>
                   <td colSpan={7} className="food-empty">
-                    {foods.length === 0
-                      ? 'برای این پروژه هنوز غذایی ثبت نشده است.'
-                      : 'غذایی با فیلترهای انتخاب‌شده پیدا نشد.'}
+                    {projects.length === 0
+                      ? 'ابتدا باید فهرست پروژه‌ها با موفقیت دریافت شود.'
+                      : foods.length === 0
+                        ? 'برای این پروژه هنوز غذایی ثبت نشده است.'
+                        : 'غذایی با فیلترهای انتخاب‌شده پیدا نشد.'}
                   </td>
                 </tr>
               )}
