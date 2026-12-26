@@ -276,12 +276,12 @@ function normalizeProjects(projects: any[]): Project[] {
       ...project,
       id: Number(project.id),
     }))
-    .filter(
-      (project: Project) =>
-        Number.isFinite(project.id) &&
-        ALLOWED_PROJECT_IDS.includes(project.id) &&
-        Boolean(project.project_name),
-    );
+ .filter(
+  (project: Project) =>
+    Number.isFinite(project.id) &&
+    ALLOWED_PROJECT_IDS.map(Number).includes(project.id) &&
+    Boolean(project.project_name),
+);
 }
 
 function normalizeCenters(centers: any[]): Center[] {
