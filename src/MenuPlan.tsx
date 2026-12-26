@@ -1,4 +1,3 @@
-import { apiFetch } from './auth';
 import { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from './auth';
 import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
