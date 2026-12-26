@@ -1,9 +1,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from './auth';
 import { ALLOWED_PROJECT_IDS, getAllowedProject } from './projectConfig';
 import './MenuPlan.css';
-
-const API = 'https://atyieh-food-api-v2.weblines.ir';
 
 type MealType = 'lunch' | 'lunch_type_2' | 'dinner';
 
@@ -163,16 +162,34 @@ function createEmptyDays(year: number, month: number): PlanDay[] {
   }));
 }
 
-async function apiRequest(path: string, options?: RequestInit) {
-  const response = await fetch(`${API}${path}`, {
+async function apiRequest(
+  path: string,
+  options: RequestInit = {},
+) {
+  const headers = new Headers(options.headers);
+
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const response = await apiFetch(path, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {}),
-    },
+    headers,
   });
 
   const data = await response.json().catch(() => ({}));
+
+  if (response.status === 401) {
+    throw new Error(
+      'نشست ورود شما معتبر نیست یا منقضی شده است. لطفاً دوباره وارد سامانه شوید.',
+    );
+  }
+
+  if (response.status === 403) {
+    throw new Error(
+      data.message || 'شما مجوز دسترسی به این اطلاعات را ندارید.',
+    );
+  }
 
   if (!response.ok || data.status === 'error') {
     throw new Error(
@@ -182,7 +199,6 @@ async function apiRequest(path: string, options?: RequestInit) {
 
   return data;
 }
-
 function formatNumber(value: number) {
   return new Intl.NumberFormat('fa-IR').format(value);
 }
