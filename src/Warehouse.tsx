@@ -287,9 +287,9 @@ function Warehouse() {
       setIngredients([]);
 
       try {
-        const response = await apiFetch(
-          `/api/projects/${encodeURIComponent(projectId)}/ingredients`
-        );
+                  const response = await apiFetch(
+            `/api/projects/${encodeURIComponent(projectId)}/ingredients`
+          );
 
         if (!response.ok) {
           throw new Error('دریافت فهرست مواد اولیه با خطا مواجه شد.');
