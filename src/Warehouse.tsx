@@ -1,4 +1,4 @@
-
+```tsx
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from './auth';
 import * as XLSX from 'xlsx';
@@ -7,6 +7,7 @@ import './Warehouse.css';
 type WarehouseSection =
   | 'dashboard'
   | 'inventory'
+  | 'reorder'
   | 'forecast'
   | 'purchases'
   | 'receipts'
@@ -36,6 +37,29 @@ type Ingredient = {
   is_active: boolean;
 };
 
+type WarehouseInfo = {
+  id: string;
+  project_id: string;
+  center_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  warehouse_type: string;
+  is_active: boolean;
+  project_name: string;
+  center_name: string;
+};
+
+type ReorderSetting = {
+  ingredient_id: string;
+  ingredient_code: string;
+  ingredient_name: string;
+  base_unit: string | null;
+  unit_status: string | null;
+  forecast_enabled: boolean;
+  reorder_point: number;
+  safety_stock_percent: number;
+};
+
 type ImportedRow = {
   code: string;
   name: string;
@@ -52,6 +76,7 @@ const sections: {
   { id: 'dashboard', title: 'داشبورد انبار', icon: '▦' },
   { id: 'forecast', title: 'پیش‌بینی نیاز مواد اولیه', icon: '◷' },
   { id: 'inventory', title: 'موجودی و گردش کالا', icon: '▥' },
+  { id: 'reorder', title: 'تنظیمات نقطه سفارش', icon: '⚙' },
   { id: 'purchases', title: 'درخواست‌های خرید', icon: '🛒' },
   { id: 'receipts', title: 'رسید و ورود کالا', icon: '↓' },
   { id: 'issues', title: 'حواله و خروج کالا', icon: '↑' },
@@ -72,6 +97,12 @@ function toEnglishDigits(value: string) {
   );
 }
 
+function formatNumber(value: number) {
+  return new Intl.NumberFormat('fa-IR', {
+    maximumFractionDigits: 3,
+  }).format(value);
+}
+
 function Warehouse() {
   const [activeSection, setActiveSection] =
     useState<WarehouseSection>('dashboard');
@@ -80,16 +111,28 @@ function Warehouse() {
   const [centers, setCenters] = useState<Center[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
 
+  const [warehouses, setWarehouses] = useState<WarehouseInfo[]>([]);
+  const [warehouseId, setWarehouseId] = useState('');
+
+  const [reorderSettings, setReorderSettings] =
+    useState<ReorderSetting[]>([]);
+
   const [projectId, setProjectId] = useState('');
   const [centerId, setCenterId] = useState('');
 
   const [projectLoading, setProjectLoading] = useState(true);
   const [centerLoading, setCenterLoading] = useState(false);
   const [ingredientLoading, setIngredientLoading] = useState(false);
+  const [warehouseLoading, setWarehouseLoading] = useState(false);
+  const [reorderLoading, setReorderLoading] = useState(false);
+  const [reorderSaving, setReorderSaving] = useState(false);
 
   const [projectError, setProjectError] = useState('');
   const [centerError, setCenterError] = useState('');
   const [ingredientError, setIngredientError] = useState('');
+  const [warehouseError, setWarehouseError] = useState('');
+  const [reorderError, setReorderError] = useState('');
+  const [reorderMessage, setReorderMessage] = useState('');
 
   const [searchText, setSearchText] = useState('');
   const [importedRows, setImportedRows] = useState<ImportedRow[]>([]);
@@ -98,7 +141,7 @@ function Warehouse() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // دریافت پروژه‌های مجاز از API
+  // دریافت پروژه‌های مجاز
   useEffect(() => {
     let cancelled = false;
 
@@ -134,17 +177,11 @@ function Warehouse() {
 
         if (!cancelled) {
           setProjects(loadedProjects);
-
-          setProjectId((currentId) => {
-            if (
-              currentId &&
-              loadedProjects.some((item) => item.id === currentId)
-            ) {
-              return currentId;
-            }
-
-            return loadedProjects[0]?.id ?? '';
-          });
+          setProjectId((currentId) =>
+            loadedProjects.some((item) => item.id === currentId)
+              ? currentId
+              : loadedProjects[0]?.id ?? ''
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -157,9 +194,7 @@ function Warehouse() {
           );
         }
       } finally {
-        if (!cancelled) {
-          setProjectLoading(false);
-        }
+        if (!cancelled) setProjectLoading(false);
       }
     }
 
@@ -170,7 +205,7 @@ function Warehouse() {
     };
   }, []);
 
-  // دریافت مراکز فعال پروژه انتخاب‌شده
+  // دریافت مراکز فعال پروژه
   useEffect(() => {
     let cancelled = false;
 
@@ -188,8 +223,8 @@ function Warehouse() {
 
       try {
         const response = await apiFetch(
-  `/api/projects/${encodeURIComponent(projectId)}/centers`
-);
+          `/api/projects/${encodeURIComponent(projectId)}/centers`
+        );
 
         if (!response.ok) {
           throw new Error('دریافت مراکز پروژه با خطا مواجه شد.');
@@ -225,9 +260,7 @@ function Warehouse() {
           );
         }
       } finally {
-        if (!cancelled) {
-          setCenterLoading(false);
-        }
+        if (!cancelled) setCenterLoading(false);
       }
     }
 
@@ -238,7 +271,7 @@ function Warehouse() {
     };
   }, [projectId]);
 
-  // دریافت مواد اولیه فعال پروژه انتخاب‌شده از دیتابیس
+  // دریافت مواد اولیه پروژه
   useEffect(() => {
     let cancelled = false;
 
@@ -255,8 +288,9 @@ function Warehouse() {
 
       try {
         const response = await apiFetch(
-  `/api/projects/${encodeURIComponent(projectId)}/ingredients`
-);
+          `/api/projects/${encodeURIComponent(projectId)}/ingredients`
+        );
+
         if (!response.ok) {
           throw new Error('دریافت فهرست مواد اولیه با خطا مواجه شد.');
         }
@@ -286,9 +320,7 @@ function Warehouse() {
             is_active: item.is_active,
           }));
 
-        if (!cancelled) {
-          setIngredients(loadedIngredients);
-        }
+        if (!cancelled) setIngredients(loadedIngredients);
       } catch (error) {
         if (!cancelled) {
           setIngredients([]);
@@ -299,9 +331,7 @@ function Warehouse() {
           );
         }
       } finally {
-        if (!cancelled) {
-          setIngredientLoading(false);
-        }
+        if (!cancelled) setIngredientLoading(false);
       }
     }
 
@@ -312,6 +342,153 @@ function Warehouse() {
     };
   }, [projectId]);
 
+  // دریافت انبار متناظر با پروژه و مرکز
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadWarehouse() {
+      if (!projectId || !centerId) {
+        setWarehouses([]);
+        setWarehouseId('');
+        setReorderSettings([]);
+        return;
+      }
+
+      setWarehouseLoading(true);
+      setWarehouseError('');
+      setWarehouseId('');
+      setWarehouses([]);
+      setReorderSettings([]);
+
+      try {
+        const params = new URLSearchParams({
+          project_id: projectId,
+          center_id: centerId,
+        });
+
+        const response = await apiFetch(
+          `/api/warehouses?${params.toString()}`
+        );
+
+        if (!response.ok) {
+          throw new Error('دریافت اطلاعات انبار با خطا مواجه شد.');
+        }
+
+        const data = await response.json();
+
+        if (
+          data.status !== 'success' ||
+          !Array.isArray(data.warehouses)
+        ) {
+          throw new Error('ساختار پاسخ انبارها معتبر نیست.');
+        }
+
+        const loadedWarehouses: WarehouseInfo[] = data.warehouses.map(
+          (item: WarehouseInfo) => ({
+            ...item,
+            id: String(item.id),
+            project_id: String(item.project_id),
+            center_id: String(item.center_id),
+          })
+        );
+
+        if (!cancelled) {
+          setWarehouses(loadedWarehouses);
+          setWarehouseId(loadedWarehouses[0]?.id ?? '');
+
+          if (loadedWarehouses.length === 0) {
+            setWarehouseError(
+              'برای مرکز انتخاب‌شده انبار فعالی تعریف نشده است.'
+            );
+          }
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setWarehouses([]);
+          setWarehouseId('');
+          setWarehouseError(
+            error instanceof Error
+              ? error.message
+              : 'ارتباط با سرویس انبار برقرار نشد.'
+          );
+        }
+      } finally {
+        if (!cancelled) setWarehouseLoading(false);
+      }
+    }
+
+    loadWarehouse();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, centerId]);
+
+  // دریافت تنظیمات نقطه سفارش انبار
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReorderSettings() {
+      if (!warehouseId) {
+        setReorderSettings([]);
+        return;
+      }
+
+      setReorderLoading(true);
+      setReorderError('');
+      setReorderMessage('');
+
+      try {
+        const response = await apiFetch(
+          `/api/warehouses/${encodeURIComponent(warehouseId)}/reorder-settings`
+        );
+
+        if (!response.ok) {
+          throw new Error('دریافت تنظیمات نقطه سفارش با خطا مواجه شد.');
+        }
+
+        const data = await response.json();
+
+        if (
+          data.status !== 'success' ||
+          !Array.isArray(data.settings)
+        ) {
+          throw new Error('ساختار پاسخ تنظیمات نقطه سفارش معتبر نیست.');
+        }
+
+        const loadedSettings: ReorderSetting[] = data.settings.map(
+          (item: ReorderSetting) => ({
+            ...item,
+            ingredient_id: String(item.ingredient_id),
+            reorder_point: Number(item.reorder_point ?? 0),
+            safety_stock_percent: Number(
+              item.safety_stock_percent ?? 5
+            ),
+          })
+        );
+
+        if (!cancelled) setReorderSettings(loadedSettings);
+      } catch (error) {
+        if (!cancelled) {
+          setReorderSettings([]);
+          setReorderError(
+            error instanceof Error
+              ? error.message
+              : 'خطا در دریافت تنظیمات نقطه سفارش.'
+          );
+        }
+      } finally {
+        if (!cancelled) setReorderLoading(false);
+      }
+    }
+
+    loadReorderSettings();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [warehouseId]);
+
   const activeProject = projects.find(
     (project) => project.id === projectId
   );
@@ -320,11 +497,14 @@ function Warehouse() {
     (center) => center.id === centerId
   );
 
+  const activeWarehouse = warehouses.find(
+    (warehouse) => warehouse.id === warehouseId
+  );
+
   const activeTitle =
     sections.find((section) => section.id === activeSection)?.title ??
     'مدیریت انبار';
 
-  // جست‌وجوی مواد اولیه دریافت‌شده از دیتابیس
   const filteredIngredients = useMemo(() => {
     const query = searchText.trim().toLowerCase();
 
@@ -337,7 +517,6 @@ function Warehouse() {
     );
   }, [ingredients, searchText]);
 
-  // جست‌وجوی اطلاعات پیش‌نمایش اکسل
   const filteredImportedRows = useMemo(() => {
     const query = searchText.trim().toLowerCase();
 
@@ -350,8 +529,18 @@ function Warehouse() {
     );
   }, [importedRows, searchText]);
 
-  // در صورت انتخاب فایل اکسل، پیش‌نمایش آن نمایش داده می‌شود.
-  // در غیر این صورت، فهرست مواد اولیه دیتابیس نمایش داده می‌شود.
+  const filteredReorderSettings = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+
+    if (!query) return reorderSettings;
+
+    return reorderSettings.filter(
+      (item) =>
+        item.ingredient_name.toLowerCase().includes(query) ||
+        item.ingredient_code.toLowerCase().includes(query)
+    );
+  }, [reorderSettings, searchText]);
+
   const showingExcelPreview = importedRows.length > 0;
 
   function handleProjectChange(value: string) {
@@ -361,88 +550,188 @@ function Warehouse() {
     setImportMessage('');
     setCenterError('');
     setIngredientError('');
-  }
-function downloadTemplate() {
-  const worksheet = XLSX.utils.aoa_to_sheet([
-    excelHeaders,
-    ['ING-001', 'نمونه کالا', 'کیلوگرم', 0],
-  ]);
-
-  worksheet['!cols'] = [
-    { wch: 18 },
-    { wch: 35 },
-    { wch: 18 },
-    { wch: 24 },
-  ];
-
-  const workbook = XLSX.utils.book_new();
-
-  workbook.Workbook = workbook.Workbook || {};
-  workbook.Workbook.Views = [{ RTL: true }];
-
-  XLSX.utils.book_append_sheet(
-    workbook,
-    worksheet,
-    'قالب موجودی'
-  );
-
-  XLSX.writeFile(
-    workbook,
-    'قالب_ورود_اطلاعات_انبار.xlsx'
-  );
+    setWarehouseError('');
+    setReorderError('');
+    setReorderMessage('');
   }
 
-  // خروجی اکسل از پیش‌نمایش یا فهرست مواد اولیه
+  function updateReorderSetting(
+    ingredientId: string,
+    field: 'reorder_point' | 'safety_stock_percent',
+    value: string
+  ) {
+    const normalized = toEnglishDigits(value);
+    const parsed = normalized === '' ? 0 : Number(normalized);
+
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+
+    if (
+      field === 'safety_stock_percent' &&
+      parsed > 100
+    ) {
+      return;
+    }
+
+    setReorderSettings((current) =>
+      current.map((item) =>
+        item.ingredient_id === ingredientId
+          ? { ...item, [field]: parsed }
+          : item
+      )
+    );
+
+    setReorderMessage('');
+  }
+
+  async function saveReorderSettings() {
+    if (!warehouseId) {
+      setReorderError('انبار معتبری برای ذخیره انتخاب نشده است.');
+      return;
+    }
+
+    if (reorderSettings.length === 0) {
+      setReorderError('تنظیمی برای ذخیره وجود ندارد.');
+      return;
+    }
+
+    const invalidSetting = reorderSettings.find(
+      (item) =>
+        !Number.isFinite(item.reorder_point) ||
+        item.reorder_point < 0 ||
+        !Number.isFinite(item.safety_stock_percent) ||
+        item.safety_stock_percent < 0 ||
+        item.safety_stock_percent > 100
+    );
+
+    if (invalidSetting) {
+      setReorderError(
+        `مقادیر واردشده برای ${invalidSetting.ingredient_name} معتبر نیست.`
+      );
+      return;
+    }
+
+    setReorderSaving(true);
+    setReorderError('');
+    setReorderMessage('');
+
+    try {
+      const response = await apiFetch(
+        `/api/warehouses/${encodeURIComponent(warehouseId)}/reorder-settings`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            settings: reorderSettings.map((item) => ({
+              ingredient_id: Number(item.ingredient_id),
+              reorder_point: item.reorder_point,
+              safety_stock_percent: item.safety_stock_percent,
+            })),
+          }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || data.status !== 'success') {
+        throw new Error(
+          data.message || 'ذخیره تنظیمات نقطه سفارش انجام نشد.'
+        );
+      }
+
+      setReorderMessage(
+        data.message || 'تنظیمات نقطه سفارش با موفقیت ذخیره شد.'
+      );
+    } catch (error) {
+      setReorderError(
+        error instanceof Error
+          ? error.message
+          : 'خطا در ذخیره تنظیمات نقطه سفارش.'
+      );
+    } finally {
+      setReorderSaving(false);
+    }
+  }
+
+  function downloadTemplate() {
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      excelHeaders,
+      ['ING-001', 'نمونه کالا', 'کیلوگرم', 0],
+    ]);
+
+    worksheet['!cols'] = [
+      { wch: 18 },
+      { wch: 35 },
+      { wch: 18 },
+      { wch: 24 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    workbook.Workbook = workbook.Workbook || {};
+    workbook.Workbook.Views = [{ RTL: true }];
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      'قالب موجودی'
+    );
+
+    XLSX.writeFile(
+      workbook,
+      'قالب_ورود_اطلاعات_انبار.xlsx'
+    );
+  }
+
   function exportPreview() {
-  const rowsToExport = showingExcelPreview
-    ? filteredImportedRows.map((row) => [
-        row.code,
-        row.name,
-        row.unit,
-        row.quantity,
-      ])
-    : filteredIngredients.map((item) => [
-        item.ingredient_code,
-        item.ingredient_name,
-        item.unit,
-        '',
-      ]);
+    const rowsToExport = showingExcelPreview
+      ? filteredImportedRows.map((row) => [
+          row.code,
+          row.name,
+          row.unit,
+          row.quantity,
+        ])
+      : filteredIngredients.map((item) => [
+          item.ingredient_code,
+          item.ingredient_name,
+          item.unit,
+          '',
+        ]);
 
-  if (rowsToExport.length === 0) {
-    setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
-    return;
+    if (rowsToExport.length === 0) {
+      setImportMessage('اطلاعاتی برای خروجی گرفتن وجود ندارد.');
+      return;
+    }
+
+    const worksheet = XLSX.utils.aoa_to_sheet([
+      excelHeaders,
+      ...rowsToExport,
+    ]);
+
+    worksheet['!cols'] = [
+      { wch: 18 },
+      { wch: 35 },
+      { wch: 18 },
+      { wch: 24 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    workbook.Workbook = workbook.Workbook || {};
+    workbook.Workbook.Views = [{ RTL: true }];
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      'اطلاعات انبار'
+    );
+
+    XLSX.writeFile(
+      workbook,
+      showingExcelPreview
+        ? 'پیش_نمایش_اطلاعات_انبار.xlsx'
+        : 'فهرست_مواد_اولیه.xlsx'
+    );
   }
-
-  const worksheet = XLSX.utils.aoa_to_sheet([
-    excelHeaders,
-    ...rowsToExport,
-  ]);
-
-  worksheet['!cols'] = [
-    { wch: 18 },
-    { wch: 35 },
-    { wch: 18 },
-    { wch: 24 },
-  ];
-
-  const workbook = XLSX.utils.book_new();
-
-  workbook.Workbook = workbook.Workbook || {};
-  workbook.Workbook.Views = [{ RTL: true }];
-
-  XLSX.utils.book_append_sheet(
-    workbook,
-    worksheet,
-    'اطلاعات انبار'
-  );
-
-  XLSX.writeFile(
-    workbook,
-    showingExcelPreview
-      ? 'پیش_نمایش_اطلاعات_انبار.xlsx'
-      : 'فهرست_مواد_اولیه.xlsx'
-  );
-}
 
   async function handleExcelImport(
     event: React.ChangeEvent<HTMLInputElement>
@@ -480,14 +769,7 @@ function downloadTemplate() {
         String(value ?? '').trim()
       );
 
-      const requiredHeaders = [
-        'کد کالا',
-        'نام کالا',
-        'واحد',
-        'مقدار موجودی اولیه',
-      ];
-
-      const missingHeaders = requiredHeaders.filter(
+      const missingHeaders = excelHeaders.filter(
         (header) => !headerRow.includes(header)
       );
 
@@ -497,7 +779,7 @@ function downloadTemplate() {
         );
       }
 
-      const indexes = requiredHeaders.map((header) =>
+      const indexes = excelHeaders.map((header) =>
         headerRow.indexOf(header)
       );
 
@@ -568,12 +850,12 @@ function downloadTemplate() {
 
       setImportedRows(parsedRows);
 
-      const errorCount = parsedRows.filter(
+      const errors = parsedRows.filter(
         (row) => row.errors.length > 0
       ).length;
 
       setImportMessage(
-        `تعداد ${parsedRows.length} ردیف خوانده شد؛ ${errorCount} ردیف دارای خطا است.`
+        `تعداد ${parsedRows.length} ردیف خوانده شد؛ ${errors} ردیف دارای خطا است.`
       );
     } catch (error) {
       setImportedRows([]);
@@ -654,6 +936,7 @@ function downloadTemplate() {
                 setCenterId(event.target.value);
                 setImportedRows([]);
                 setImportMessage('');
+                setSearchText('');
               }}
             >
               {centerLoading && (
@@ -684,6 +967,29 @@ function downloadTemplate() {
             خطا در دریافت مراکز: {centerError}
           </div>
         )}
+
+        {warehouseError && (
+          <div className="warehouse-import-message">
+            {warehouseError}
+          </div>
+        )}
+
+        {warehouseLoading && (
+          <div className="warehouse-import-message">
+            در حال شناسایی انبار مرکز انتخاب‌شده...
+          </div>
+        )}
+
+        {activeWarehouse && (
+          <div className="warehouse-import-summary">
+            <span>
+              انبار فعال: {activeWarehouse.warehouse_name}
+            </span>
+            <span>
+              کد انبار: {activeWarehouse.warehouse_code}
+            </span>
+          </div>
+        )}
       </section>
 
       <section className="warehouse-layout">
@@ -701,7 +1007,10 @@ function downloadTemplate() {
                   ? 'warehouse-nav-item active'
                   : 'warehouse-nav-item'
               }
-              onClick={() => setActiveSection(section.id)}
+              onClick={() => {
+                setActiveSection(section.id);
+                setSearchText('');
+              }}
             >
               <span className="warehouse-nav-icon">
                 {section.icon}
@@ -723,7 +1032,7 @@ function downloadTemplate() {
             </div>
 
             <span className="warehouse-status">
-              آماده طراحی و اتصال
+              {activeWarehouse ? 'متصل به انبار' : 'در انتظار اتصال انبار'}
             </span>
           </div>
 
@@ -732,30 +1041,30 @@ function downloadTemplate() {
               <div className="warehouse-stats">
                 {[
                   {
-                    title: 'اقلام موجودی',
-                    value: '—',
-                    note: 'تعداد کالاهای دارای موجودی',
+                    title: 'مواد اولیه فعال',
+                    value: formatNumber(ingredients.length),
+                    note: 'اقلام ثبت‌شده در پروژه',
                     icon: '▥',
                     color: 'red',
                   },
                   {
-                    title: 'اقلام دارای کسری',
-                    value: '—',
-                    note: 'نیازمند تأمین',
-                    icon: '!',
+                    title: 'تنظیمات نقطه سفارش',
+                    value: formatNumber(reorderSettings.length),
+                    note: 'تنظیمات دریافت‌شده از انبار',
+                    icon: '⚙',
                     color: 'orange',
                   },
                   {
-                    title: 'درخواست خرید باز',
-                    value: '—',
-                    note: 'در انتظار اقدام',
-                    icon: '↗',
+                    title: 'انبار انتخاب‌شده',
+                    value: activeWarehouse ? 'فعال' : '—',
+                    note: activeWarehouse?.warehouse_code ?? 'انبار شناسایی نشده',
+                    icon: '▦',
                     color: 'blue',
                   },
                   {
-                    title: 'هشدارهای انبار',
-                    value: '—',
-                    note: 'انقضا و کنترل موجودی',
+                    title: 'ذخیره احتیاطی پیش‌فرض',
+                    value: '۵٪',
+                    note: 'مقدار اولیه تنظیمات مواد',
                     icon: '◷',
                     color: 'green',
                   },
@@ -778,19 +1087,43 @@ function downloadTemplate() {
                   <div>
                     <h3>وضعیت انبار مرکز انتخاب‌شده</h3>
                     <p>
-                      پس از راه‌اندازی دفتر موجودی، اطلاعات واقعی این
-                      مرکز نمایش داده می‌شود.
+                      اطلاعات پایه و تنظیمات انبار مرکز انتخاب‌شده
                     </p>
+                  </div>
+                </div>
+
+                <div className="warehouse-dashboard-info">
+                  <div>
+                    <span>پروژه</span>
+                    <strong>{activeProject?.project_name ?? '—'}</strong>
+                  </div>
+                  <div>
+                    <span>مرکز طبخ</span>
+                    <strong>{activeCenter?.center_name ?? '—'}</strong>
+                  </div>
+                  <div>
+                    <span>نام انبار</span>
+                    <strong>{activeWarehouse?.warehouse_name ?? '—'}</strong>
+                  </div>
+                  <div>
+                    <span>تعداد مواد اولیه</span>
+                    <strong>{formatNumber(ingredients.length)}</strong>
                   </div>
                 </div>
 
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">▥</span>
-                  <strong>اطلاعات موجودی هنوز ثبت نشده است</strong>
+                  <strong>دفتر موجودی در انتظار ثبت اسناد انبار است</strong>
                   <p>
-                    فهرست مواد اولیه از دیتابیس قابل دریافت است؛
-                    اطلاعات موجودی پس از راه‌اندازی اسناد انبار نمایش داده می‌شود.
+                    اطلاعات موجودی واقعی پس از ثبت اسناد افتتاحیه،
+                    رسید و حواله نمایش داده خواهد شد.
                   </p>
+                  <button
+                    className="warehouse-primary-button"
+                    onClick={() => setActiveSection('reorder')}
+                  >
+                    ورود به تنظیمات نقطه سفارش
+                  </button>
                 </div>
               </div>
             </>
@@ -819,9 +1152,7 @@ function downloadTemplate() {
                   type="search"
                   placeholder="جست‌وجو بر اساس کد یا نام کالا..."
                   value={searchText}
-                  onChange={(event) =>
-                    setSearchText(event.target.value)
-                  }
+                  onChange={(event) => setSearchText(event.target.value)}
                 />
 
                 <button
@@ -873,12 +1204,12 @@ function downloadTemplate() {
 
               {showingExcelPreview && (
                 <div className="warehouse-import-summary">
-                  <span>کل ردیف‌ها: {importedRows.length}</span>
+                  <span>کل ردیف‌ها: {formatNumber(importedRows.length)}</span>
                   <span className="valid">
-                    صحیح: {validCount}
+                    صحیح: {formatNumber(validCount)}
                   </span>
                   <span className="invalid">
-                    دارای خطا: {errorCount}
+                    دارای خطا: {formatNumber(errorCount)}
                   </span>
                   <button
                     className="warehouse-text-button"
@@ -893,16 +1224,18 @@ function downloadTemplate() {
                 </div>
               )}
 
-              {!showingExcelPreview && !ingredientLoading && !ingredientError && (
-                <div className="warehouse-import-summary">
-                  <span>
-                    تعداد مواد اولیه فعال پروژه: {ingredients.length}
-                  </span>
-                  <span>
-                    فهرست مواد اولیه از دیتابیس دریافت شده است.
-                  </span>
-                </div>
-              )}
+              {!showingExcelPreview &&
+                !ingredientLoading &&
+                !ingredientError && (
+                  <div className="warehouse-import-summary">
+                    <span>
+                      تعداد مواد اولیه فعال پروژه: {formatNumber(ingredients.length)}
+                    </span>
+                    <span>
+                      فهرست مواد اولیه از دیتابیس دریافت شده است.
+                    </span>
+                  </div>
+                )}
 
               <div className="warehouse-table-wrapper">
                 <table className="warehouse-table">
@@ -929,25 +1262,21 @@ function downloadTemplate() {
                         filteredImportedRows.map((row, index) => (
                           <tr key={`${row.code}-${index}`}>
                             <td>{index + 1}</td>
-                            <td>
-                              <strong>{row.code || '—'}</strong>
-                            </td>
+                            <td><strong>{row.code || '—'}</strong></td>
                             <td>{row.name || '—'}</td>
                             <td>{row.unit || '—'}</td>
                             <td>
-                              {row.quantity === '' ? '—' : row.quantity}
+                              {row.quantity === '' ? '—' : formatNumber(row.quantity)}
                             </td>
                             <td>
                               {row.errors.length === 0 ? (
-                                <span className="warehouse-row-valid">
-                                  صحیح
-                                </span>
+                                <span className="warehouse-row-valid">صحیح</span>
                               ) : (
                                 <span
                                   className="warehouse-row-invalid"
                                   title={row.errors.join(' | ')}
                                 >
-                                  {row.errors.length} خطا
+                                  {formatNumber(row.errors.length)} خطا
                                 </span>
                               )}
                             </td>
@@ -978,13 +1307,11 @@ function downloadTemplate() {
                       filteredIngredients.map((item, index) => (
                         <tr key={item.id}>
                           <td>{index + 1}</td>
-                          <td>
-                            <strong>{item.ingredient_code}</strong>
-                          </td>
+                          <td><strong>{item.ingredient_code}</strong></td>
                           <td>{item.ingredient_name}</td>
                           <td>{item.unit || '—'}</td>
                           <td>—</td>
-                        <td>—</td>
+                          <td>در انتظار ثبت موجودی</td>
                         </tr>
                       ))
                     )}
@@ -1002,15 +1329,224 @@ function downloadTemplate() {
             </div>
           )}
 
+          {activeSection === 'reorder' && (
+            <div className="warehouse-panel">
+              <div className="warehouse-panel-heading">
+                <div>
+                  <h3>تنظیم نقطه سفارش مواد اولیه</h3>
+                  <p>
+                    نقطه سفارش و ذخیره احتیاطی برای هر ماده اولیه در انبار
+                    مرکز انتخاب‌شده به‌صورت مستقل ذخیره می‌شود.
+                  </p>
+                </div>
+
+                <button
+                  className="warehouse-primary-button"
+                  onClick={saveReorderSettings}
+                  disabled={
+                    reorderSaving ||
+                    reorderLoading ||
+                    !warehouseId ||
+                    reorderSettings.length === 0
+                  }
+                >
+                  {reorderSaving ? 'در حال ذخیره...' : 'ذخیره همه تنظیمات'}
+                </button>
+              </div>
+
+              <div className="warehouse-reorder-description">
+                <div>
+                  <strong>نقطه سفارش</strong>
+                  <span>
+                    حداقل موجودی قابل قبول برای هر ماده اولیه است.
+                  </span>
+                </div>
+                <div>
+                  <strong>ذخیره احتیاطی</strong>
+                  <span>
+                    درصدی برای پوشش نوسان مصرف و تأخیر تأمین؛ مقدار پیش‌فرض ۵٪ است.
+                  </span>
+                </div>
+              </div>
+
+              {activeWarehouse && (
+                <div className="warehouse-import-summary">
+                  <span>انبار: {activeWarehouse.warehouse_name}</span>
+                  <span>کد انبار: {activeWarehouse.warehouse_code}</span>
+                  <span>
+                    تعداد مواد: {formatNumber(reorderSettings.length)}
+                  </span>
+                </div>
+              )}
+
+              <div className="warehouse-toolbar">
+                <input
+                  type="search"
+                  placeholder="جست‌وجوی کد یا نام ماده اولیه..."
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                />
+              </div>
+
+              {reorderLoading && (
+                <div className="warehouse-import-message">
+                  در حال دریافت تنظیمات نقطه سفارش...
+                </div>
+              )}
+
+              {reorderError && (
+                <div className="warehouse-warning">
+                  {reorderError}
+                </div>
+              )}
+
+              {reorderMessage && (
+                <div className="warehouse-success">
+                  {reorderMessage}
+                </div>
+              )}
+
+              {!warehouseId && !warehouseLoading && (
+                <div className="warehouse-empty">
+                  <span className="warehouse-empty-icon">⚙</span>
+                  <strong>انبار انتخاب‌شده در دسترس نیست</strong>
+                  <p>
+                    ابتدا پروژه و مرکز دارای انبار فعال را انتخاب کنید.
+                  </p>
+                </div>
+              )}
+
+              {!reorderLoading &&
+                warehouseId &&
+                !reorderError &&
+                reorderSettings.length === 0 && (
+                  <div className="warehouse-empty">
+                    <span className="warehouse-empty-icon">⚙</span>
+                    <strong>تنظیمی برای نمایش وجود ندارد</strong>
+                    <p>
+                      برای این انبار ماده اولیه فعال یا تنظیم نقطه سفارشی ثبت نشده است.
+                    </p>
+                  </div>
+                )}
+
+              {reorderSettings.length > 0 && (
+                <div className="warehouse-table-wrapper">
+                  <table className="warehouse-table warehouse-reorder-table">
+                    <thead>
+                      <tr>
+                        <th>ردیف</th>
+                        <th>کد ماده</th>
+                        <th>نام ماده اولیه</th>
+                        <th>واحد پایه</th>
+                        <th>نقطه سفارش</th>
+                        <th>ذخیره احتیاطی (%)</th>
+                        <th>وضعیت واحد</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {filteredReorderSettings.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="warehouse-table-empty">
+                            موردی مطابق جست‌وجوی شما پیدا نشد.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredReorderSettings.map((item, index) => (
+                          <tr key={item.ingredient_id}>
+                            <td>{index + 1}</td>
+                            <td>
+                              <strong>{item.ingredient_code}</strong>
+                            </td>
+                            <td>{item.ingredient_name}</td>
+                            <td>{item.base_unit || '—'}</td>
+                            <td>
+                              <input
+                                className="warehouse-number-input"
+                                type="number"
+                                min="0"
+                                step="0.001"
+                                value={item.reorder_point}
+                                disabled={reorderSaving || reorderLoading}
+                                onChange={(event) =>
+                                  updateReorderSetting(
+                                    item.ingredient_id,
+                                    'reorder_point',
+                                    event.target.value
+                                  )
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                className="warehouse-number-input"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.5"
+                                value={item.safety_stock_percent}
+                                disabled={reorderSaving || reorderLoading}
+                                onChange={(event) =>
+                                  updateReorderSetting(
+                                    item.ingredient_id,
+                                    'safety_stock_percent',
+                                    event.target.value
+                                  )
+                                }
+                              />
+                            </td>
+                            <td>
+                              {item.unit_status === 'verified' ? (
+                                <span className="warehouse-row-valid">
+                                  تأییدشده
+                                </span>
+                              ) : (
+                                <span
+                                  className="warehouse-row-invalid"
+                                  title="این ماده تا تأیید واحد پایه نباید وارد محاسبات مصرف و پیش‌بینی شود."
+                                >
+                                  نیازمند بررسی
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="warehouse-reorder-footer">
+                <span>
+                  تغییرات فقط پس از انتخاب «ذخیره همه تنظیمات» در دیتابیس ثبت می‌شوند.
+                </span>
+                <button
+                  className="warehouse-primary-button"
+                  onClick={saveReorderSettings}
+                  disabled={
+                    reorderSaving ||
+                    reorderLoading ||
+                    !warehouseId ||
+                    reorderSettings.length === 0
+                  }
+                >
+                  {reorderSaving ? 'در حال ذخیره...' : 'ذخیره تنظیمات'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeSection !== 'dashboard' &&
-            activeSection !== 'inventory' && (
+            activeSection !== 'inventory' &&
+            activeSection !== 'reorder' && (
               <div className="warehouse-panel">
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">◷</span>
                   <strong>{activeTitle}</strong>
                   <p>
-                    ساختار این بخش در حال آماده‌سازی است و در مراحل
-                    بعدی به اطلاعات واقعی متصل می‌شود.
+                    ساختار این بخش در حال آماده‌سازی است. اطلاعات این قسمت
+                    تا زمان اتصال API مربوطه به‌صورت واقعی نمایش داده نمی‌شود.
                   </p>
                 </div>
               </div>
