@@ -221,9 +221,9 @@ function Warehouse() {
       setCenters([]);
       setCenterId('');
 
-        try {
+       try {
         const response = await apiFetch(
-          `/api/projects/${encodeURIComponent(projectId)}/ingredients`
+          `/api/projects/${encodeURIComponent(projectId)}/centers`
         );
 
         if (!response.ok) {
