@@ -1374,24 +1374,29 @@ function Warehouse() {
               </div>
 
               <div className="warehouse-reorder-description">
-                  <div>
-    <strong>نقطه سفارش</strong>
-  </div>
-  <div>
-    <strong>ذخیره احتیاطی (%)</strong>
-  </div>
-</div>
+                <div>
+                  <strong>نقطه سفارش</strong>
+                </div>
+                <div>
+                  <strong>ذخیره احتیاطی (%)</strong>
+                </div>
+              </div>
 
-             {activeWarehouse && (
-  <div className="warehouse-import-summary">
-    <span>مرکز طبخ: {activeCenter?.center_name ?? '—'}</span>
-    <span>کد انبار: {activeWarehouse.warehouse_code}</span>
-    <span>
-      تعداد مواد اولیه: {formatNumber(reorderSettings.length)}
-    </span>
-  </div>
-)}
-              className="warehouse-toolbar">
+              {activeWarehouse && (
+                <div className="warehouse-import-summary">
+                  <span>
+                    مرکز طبخ: {activeCenter?.center_name ?? '—'}
+                  </span>
+                  <span>
+                    کد انبار: {activeWarehouse.warehouse_code}
+                  </span>
+                  <span>
+                    تعداد مواد اولیه: {formatNumber(reorderSettings.length)}
+                  </span>
+                </div>
+              )}
+
+              <div className="warehouse-toolbar">
                 <input
                   type="search"
                   placeholder="جست‌وجوی کد یا نام ماده اولیه..."
@@ -1399,7 +1404,6 @@ function Warehouse() {
                   onChange={(event) => setSearchText(event.target.value)}
                 />
               </div>
-
               {reorderLoading && (
                 <div className="warehouse-import-message">
                   در حال دریافت تنظیمات نقطه سفارش...
