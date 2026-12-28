@@ -205,14 +205,16 @@ function Warehouse() {
     };
   }, []);
 
+
   // دریافت مراکز فعال پروژه
   useEffect(() => {
     let cancelled = false;
 
-    async function loadCenters() {
+    const loadCenters = async () => {
       if (!projectId) {
         setCenters([]);
         setCenterId('');
+        setCenterLoading(false);
         return;
       }
 
@@ -221,7 +223,7 @@ function Warehouse() {
       setCenters([]);
       setCenterId('');
 
-       try {
+      try {
         const response = await apiFetch(
           `/api/projects/${encodeURIComponent(projectId)}/centers`
         );
@@ -232,12 +234,17 @@ function Warehouse() {
 
         const data = await response.json();
 
-        if (data.status !== 'success' || !Array.isArray(data.centers)) {
+        if (
+          data.status !== 'success' ||
+          !Array.isArray(data.centers)
+        ) {
           throw new Error('ساختار پاسخ مراکز معتبر نیست.');
         }
 
         const loadedCenters: Center[] = data.centers
-          .filter((item: Center) => item.is_active !== false)
+          .filter(
+            (item: Center) => item.is_active !== false
+          )
           .map((item: Center) => ({
             id: String(item.id),
             project_id: String(item.project_id),
@@ -260,9 +267,11 @@ function Warehouse() {
           );
         }
       } finally {
-        if (!cancelled) setCenterLoading(false);
+        if (!cancelled) {
+          setCenterLoading(false);
+        }
       }
-    }
+    };
 
     loadCenters();
 
@@ -271,14 +280,17 @@ function Warehouse() {
     };
   }, [projectId]);
 
+
+
   // دریافت مواد اولیه پروژه
   useEffect(() => {
     let cancelled = false;
 
-    async function loadIngredients() {
+    const loadIngredients = async () => {
       if (!projectId) {
         setIngredients([]);
         setIngredientError('');
+        setIngredientLoading(false);
         return;
       }
 
@@ -292,15 +304,20 @@ function Warehouse() {
         );
 
         if (!response.ok) {
-          throw new Error('دریافت فهرست مواد اولیه با خطا مواجه شد.');
+          throw new Error(
+            'دریافت فهرست مواد اولیه با خطا مواجه شد.'
+          );
         }
+
         const data = await response.json();
 
         if (
           data.status !== 'success' ||
           !Array.isArray(data.ingredients)
         ) {
-          throw new Error('ساختار پاسخ مواد اولیه معتبر نیست.');
+          throw new Error(
+            'ساختار پاسخ مواد اولیه معتبر نیست.'
+          );
         }
 
         const loadedIngredients: Ingredient[] = data.ingredients
@@ -319,7 +336,9 @@ function Warehouse() {
             is_active: item.is_active,
           }));
 
-        if (!cancelled) setIngredients(loadedIngredients);
+        if (!cancelled) {
+          setIngredients(loadedIngredients);
+        }
       } catch (error) {
         if (!cancelled) {
           setIngredients([]);
@@ -330,9 +349,11 @@ function Warehouse() {
           );
         }
       } finally {
-        if (!cancelled) setIngredientLoading(false);
+        if (!cancelled) {
+          setIngredientLoading(false);
+        }
       }
-    }
+    };
 
     loadIngredients();
 
