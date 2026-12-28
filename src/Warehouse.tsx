@@ -1122,7 +1122,7 @@ function Warehouse() {
                   </div>
                   <div>
                     <span>نام انبار</span>
-                    <strong>{activeCenter?.center_name ?? '—'}</strong>
+                    <strong>{activeWarehouse?.warehouse_code ?? '—'}</strong>
                   </div>
                   <div>
                     <span>تعداد مواد اولیه</span>
