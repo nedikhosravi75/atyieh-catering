@@ -1,3 +1,4 @@
+
 import { apiFetch } from './auth';
 import { useEffect, useMemo, useState } from 'react';
 import DateObject from 'react-date-object';
@@ -8,27 +9,6 @@ import './FoodDistribution.css';
 import PersianDatePicker from './PersianDatePicker';
 
 const TOLERANCE_PERCENT = 15;
-
-const KNOWN_CENTERS: Center[] = [
-  {
-    id: 1,
-    code: 'CTR-002',
-    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۲ (تاراز)',
-    active: true,
-  },
-  {
-    id: 2,
-    code: 'CTR-001',
-    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۱',
-    active: true,
-  },
-  {
-    id: 3,
-    code: 'CTR-003',
-    name: 'مرکز طبخ و توزیع غذا فولاد سفید دشت چهارمحال و بختیاری',
-    active: true,
-  },
-];
 
 type MealType = 'lunch' | 'lunch_type_2' | 'dinner';
 
@@ -80,6 +60,27 @@ type ApiMenuItem = {
   description?: string | null;
 };
 
+const KNOWN_CENTERS: Center[] = [
+  {
+    id: 1,
+    code: 'CTR-002',
+    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۲ (تاراز)',
+    active: true,
+  },
+  {
+    id: 2,
+    code: 'CTR-001',
+    name: 'مرکز طبخ و توزیع غذا ورق خودرو چهارمحال و بختیاری ۱',
+    active: true,
+  },
+  {
+    id: 3,
+    code: 'CTR-003',
+    name: 'مرکز طبخ و توزیع غذا فولاد سفید دشت چهارمحال و بختیاری',
+    active: true,
+  },
+];
+
 const monthNames = [
   'فروردین', 'اردیبهشت', 'خرداد', 'تیر',
   'مرداد', 'شهریور', 'مهر', 'آبان',
@@ -125,7 +126,7 @@ function getVariance(forecast: number, actual: number) {
   return Math.abs(actual - forecast) / forecast * 100;
 }
 
-function normalizeMealType(value: unknown): MealType {
+function parseMealType(value: unknown): MealType | null {
   if (
     value === 'lunch' ||
     value === 'lunch_type_2' ||
@@ -134,7 +135,7 @@ function normalizeMealType(value: unknown): MealType {
     return value;
   }
 
-  return 'lunch';
+  return null;
 }
 
 function normalizeActive(value: unknown): boolean {
@@ -161,7 +162,6 @@ function extractList(data: any, key: string): any[] {
   return [];
 }
 
-// دریافت و تبدیل مراکز؛ فیلتر مجاز بودن در سطح پروژه انجام می‌شود.
 function normalizeCenters(data: any): Center[] {
   const list = extractList(data, 'centers');
 
@@ -253,12 +253,10 @@ export default function FoodDistribution() {
   const [isLocked, setIsLocked] = useState(false);
   const [hasSavedRecord, setHasSavedRecord] = useState(false);
 
-  // تنظیمات پروژه انتخاب‌شده
   const selectedProjectConfig = projects.find(
     project => Number(project.id) === Number(projectId),
   );
 
-  // فقط مراکزی نمایش داده می‌شوند که شناسه آن‌ها در تنظیمات پروژه مجاز است.
   const projectCenters = useMemo(() => {
     const allowedCenterIds =
       selectedProjectConfig?.centerIds ?? [];
@@ -296,7 +294,11 @@ export default function FoodDistribution() {
       (today.getTime() - selected.getTime()) / 86400000,
     );
 
-    return difference >= 0 && difference <= 7;
+    return (
+      Number.isFinite(selected.getTime()) &&
+      difference >= 0 &&
+      difference <= 7
+    );
   })();
 
   // دریافت مراکز و غذاهای پروژه
@@ -327,58 +329,57 @@ export default function FoodDistribution() {
 
         if (cancelled) return;
 
-        let centerError = '';
-        let foodError = '';
+        const allowedCenterIds =
+          projects.find(
+            project => Number(project.id) === Number(projectId),
+          )?.centerIds ?? [];
 
-      const allowedCenterIds =
-  projects.find(
-    project => Number(project.id) === Number(projectId)
-  )?.centerIds ?? [];
+        const fallbackCenters = KNOWN_CENTERS.filter(center =>
+          allowedCenterIds.map(Number).includes(Number(center.id)),
+        );
 
-const fallbackCenters = KNOWN_CENTERS.filter(center =>
-  allowedCenterIds.map(Number).includes(Number(center.id))
-);
+        let apiCenters: Center[] = [];
 
-let apiCenters: Center[] = [];
+        if (centersResult.status === 'fulfilled') {
+          apiCenters = normalizeCenters(centersResult.value);
+        }
 
-if (centersResult.status === 'fulfilled') {
-  apiCenters = normalizeCenters(centersResult.value);
-}
+        const validApiCenters = apiCenters.filter(center =>
+          allowedCenterIds.map(Number).includes(Number(center.id)),
+        );
 
-const validApiCenters = apiCenters.filter(center =>
-  allowedCenterIds.map(Number).includes(Number(center.id))
-);
+        const finalCenters =
+          validApiCenters.length > 0
+            ? validApiCenters
+            : fallbackCenters;
 
-// اگر API پاسخ معتبر داشت از آن استفاده می‌کنیم؛
- // در غیر این صورت مراکز ثابت نمایش داده می‌شوند.
-setCenters(
-  validApiCenters.length > 0
-    ? validApiCenters
-    : fallbackCenters
-);
+        setCenters(finalCenters);
 
-if (fallbackCenters.length === 0) {
-  centerError =
-    'برای این پروژه هیچ مرکز طبخ مجازی تعریف نشده است.';
-}
+        if (finalCenters.length === 0) {
+          setMessage(
+            'برای این پروژه هیچ مرکز طبخ مجازی تعریف نشده است.',
+          );
+        }
 
         if (foodsResult.status === 'fulfilled') {
           setFoods(normalizeFoods(foodsResult.value));
         } else {
-          foodError =
+          setMessage(
             foodsResult.reason instanceof Error
               ? foodsResult.reason.message
-              : 'خطای نامشخص در دریافت غذاها';
+              : 'خطا در دریافت غذاها',
+          );
         }
 
-        if (centerError || foodError) {
+        if (centersResult.status === 'rejected') {
           setMessage(
-            [
-              centerError ? `خطای مراکز: ${centerError}` : '',
-              foodError ? `خطای غذاها: ${foodError}` : '',
-            ]
-              .filter(Boolean)
-              .join(' | '),
+            previous =>
+              [
+                previous,
+                centersResult.reason instanceof Error
+                  ? `خطای دریافت مراکز: ${centersResult.reason.message}`
+                  : 'خطای دریافت مراکز',
+              ].filter(Boolean).join(' | '),
           );
         }
       } catch (error) {
@@ -417,7 +418,7 @@ if (fallbackCenters.length === 0) {
     }
   }, [projectCenters, centerId]);
 
-  // دریافت برنامه غذایی و عملیات ثبت‌شده
+  // دریافت و ادغام برنامه غذایی و توزیع‌های ذخیره‌شده
   useEffect(() => {
     let cancelled = false;
 
@@ -435,6 +436,7 @@ if (fallbackCenters.length === 0) {
       setRegisteredBy('');
       setIsLocked(false);
       setHasSavedRecord(false);
+      setMessage('');
 
       try {
         const [distributionResponse, menuResponse] =
@@ -464,96 +466,137 @@ if (fallbackCenters.length === 0) {
             distributionDate,
         );
 
-        const forecastMap = new Map<string, number>();
+        const rowMap = new Map<string, DistributionRow>();
+        let invalidMealCount = 0;
 
+        // ابتدا تمام ردیف‌های برنامه غذایی
         plannedItems.forEach(item => {
-          const mealType = normalizeMealType(item.meal_type);
-          const key = `${Number(item.food_id)}_${mealType}`;
+          const mealType = parseMealType(item.meal_type);
 
-          forecastMap.set(
-            key,
-            (forecastMap.get(key) || 0) +
-              (Number(item.planned_portions) || 0),
+          if (!mealType) {
+            invalidMealCount++;
+            return;
+          }
+
+          const foodId = Number(item.food_id);
+
+          if (!Number.isSafeInteger(foodId) || foodId <= 0) {
+            return;
+          }
+
+          const key = `${foodId}_${mealType}`;
+          const portions = Math.max(
+            0,
+            Number(item.planned_portions) || 0,
           );
+
+          const existing = rowMap.get(key);
+
+          if (existing) {
+            existing.forecastPortions += portions;
+            return;
+          }
+
+          const food = projectFoods.find(
+            candidate => candidate.id === foodId,
+          );
+
+          rowMap.set(key, {
+            key,
+            foodId,
+            foodCode: item.food_code || food?.code || '',
+            foodName:
+              item.food_name ||
+              food?.name ||
+              item.food_code ||
+              'غذای نامشخص',
+            mealType,
+            forecastPortions: portions,
+            actualPortions: 0,
+            offPlanReason: '',
+            persisted: false,
+          });
         });
 
+        // سپس ردیف‌های ذخیره‌شده
+        savedItems.forEach(item => {
+          const mealType = parseMealType(item.meal_type);
+
+          if (!mealType) {
+            invalidMealCount++;
+            return;
+          }
+
+          const foodId = Number(item.food_id);
+
+          if (!Number.isSafeInteger(foodId) || foodId <= 0) {
+            return;
+          }
+
+          const key = `${foodId}_${mealType}`;
+          const food = projectFoods.find(
+            candidate => candidate.id === foodId,
+          );
+
+          const existing = rowMap.get(key);
+
+          if (existing) {
+            existing.actualPortions = Math.max(
+              0,
+              Number(item.distributed_portions) || 0,
+            );
+
+            existing.persisted = true;
+            existing.offPlanReason = item.description || '';
+
+            if (!existing.foodCode) {
+              existing.foodCode = item.food_code || food?.code || '';
+            }
+
+            return;
+          }
+
+          rowMap.set(key, {
+            key,
+            foodId,
+            foodCode: item.food_code || food?.code || '',
+            foodName:
+              item.food_name ||
+              food?.name ||
+              item.food_code ||
+              'غذای نامشخص',
+            mealType,
+            forecastPortions: 0,
+            actualPortions: Math.max(
+              0,
+              Number(item.distributed_portions) || 0,
+            ),
+            offPlanReason: item.description || '',
+            persisted: true,
+          });
+        });
+
+        if (cancelled) return;
+
         if (savedItems.length > 0) {
-          const first = savedItems[0];
-
-          setRegisteredBy(first.registered_by || '');
-
+          setRegisteredBy(savedItems[0].registered_by || '');
+          setHasSavedRecord(true);
           setIsLocked(
             savedItems.some(item => item.status === 'final'),
           );
-
-          setHasSavedRecord(true);
-
-          setRows(
-            savedItems.map(item => {
-              const mealType = normalizeMealType(
-                item.meal_type,
-              );
-
-              const foodId = Number(item.food_id);
-              const key = `${foodId}_${mealType}`;
-
-              const food = projectFoods.find(
-                candidate => candidate.id === foodId,
-              );
-
-              return {
-                key,
-                foodId,
-                foodCode: item.food_code || '',
-                foodName:
-                  item.food_name ||
-                  food?.name ||
-                  item.food_code ||
-                  'غذای نامشخص',
-                mealType,
-                forecastPortions:
-                  forecastMap.get(key) || 0,
-                actualPortions:
-                  Number(item.distributed_portions) || 0,
-                offPlanReason: item.description || '',
-                persisted: true,
-              };
-            }),
-          );
-
-          return;
+        } else {
+          setRegisteredBy('');
+          setHasSavedRecord(false);
+          setIsLocked(false);
         }
 
-        const plannedRows: DistributionRow[] =
-          plannedItems.map(item => {
-            const mealType = normalizeMealType(
-              item.meal_type,
-            );
+        setRows([...rowMap.values()]);
 
-            const foodId = Number(item.food_id);
-            const food = projectFoods.find(
-              candidate => candidate.id === foodId,
-            );
-
-            return {
-              key: `${foodId}_${mealType}`,
-              foodId,
-              foodCode: item.food_code || food?.code || '',
-              foodName:
-                item.food_name ||
-                food?.name ||
-                item.food_code ||
-                'غذای نامشخص',
-              mealType,
-              forecastPortions:
-                Number(item.planned_portions) || 0,
-              actualPortions: 0,
-              offPlanReason: '',
-              persisted: false,
-            };
-          });
-
-        setRows(plannedRows);
+        if (invalidMealCount > 0) {
+          setMessage(
+            `${invalidMealCount} ردیف با نوع وعده نامعتبر از سرور دریافت شد و برای جلوگیری از ثبت اشتباه نمایش داده نشد.`,
+          );
+        }
       } catch (error) {
         if (!cancelled) {
           setMessage(
@@ -661,7 +704,7 @@ if (fallbackCenters.length === 0) {
 
     if (row?.persisted) {
       setMessage(
-        'این ردیف قبلاً ذخیره شده است؛ حذف آن فعلاً از این صفحه امکان‌پذیر نیست.',
+        'این ردیف قبلاً ذخیره شده است. حذف آن از دیتابیس پس از اصلاح API سرور فعال خواهد شد.',
       );
       return;
     }
@@ -688,6 +731,17 @@ if (fallbackCenters.length === 0) {
 
     if (!registeredBy.trim()) {
       setMessage('نام ثبت‌کننده را وارد کن.');
+      return;
+    }
+
+    const invalidRows = rows.filter(
+      row => !parseMealType(row.mealType),
+    );
+
+    if (invalidRows.length > 0) {
+      setMessage(
+        'نوع وعده یک یا چند ردیف معتبر نیست. لطفاً اطلاعات را بررسی کن.',
+      );
       return;
     }
 
@@ -746,14 +800,23 @@ if (fallbackCenters.length === 0) {
         );
       }
 
+      const savedKeys = new Set(
+        savedItems.map(item => {
+          const mealType = parseMealType(item.meal_type);
+          return mealType
+            ? `${Number(item.food_id)}_${mealType}`
+            : '';
+        }),
+      );
+
       setRows(previous =>
         previous.map(row => ({
           ...row,
-          persisted: validRows.some(
-            savedRow => savedRow.key === row.key,
-          ),
+          persisted: savedKeys.has(row.key),
         })),
       );
+
+      setRegisteredBy(savedItems[0].registered_by || registeredBy);
 
       setIsLocked(
         savedItems.some(item => item.status === 'final'),
@@ -1133,7 +1196,7 @@ if (fallbackCenters.length === 0) {
                     value={newFoodMealType}
                     onChange={event =>
                       setNewFoodMealType(
-                        normalizeMealType(event.target.value),
+                        event.target.value as MealType,
                       )
                     }
                   >
