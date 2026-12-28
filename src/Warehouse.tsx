@@ -999,16 +999,16 @@ function Warehouse() {
           </div>
         )}
 
-        {activeWarehouse && (
-          <div className="warehouse-import-summary">
-            <span>
-              انبار فعال: {activeWarehouse.warehouse_name}
-            </span>
-            <span>
-              کد انبار: {activeWarehouse.warehouse_code}
-            </span>
-          </div>
-        )}
+      {activeWarehouse && (
+  <div className="warehouse-import-summary">
+    <span>
+      انبار: {activeCenter?.center_name ?? '—'}
+    </span>
+    <span>
+      کد انبار: {activeWarehouse.warehouse_code}
+    </span>
+  </div>
+)}
       </section>
 
       <section className="warehouse-layout">
@@ -1122,7 +1122,7 @@ function Warehouse() {
                   </div>
                   <div>
                     <span>نام انبار</span>
-                    <strong>{activeWarehouse?.warehouse_name ?? '—'}</strong>
+                    <strong>{activeCenter?.center_name ?? '—'}</strong>
                   </div>
                   <div>
                     <span>تعداد مواد اولیه</span>
@@ -1374,31 +1374,24 @@ function Warehouse() {
               </div>
 
               <div className="warehouse-reorder-description">
-                <div>
-                  <strong>نقطه سفارش</strong>
-                  <span>
-                    حداقل موجودی قابل قبول برای هر ماده اولیه است.
-                  </span>
-                </div>
-                <div>
-                  <strong>ذخیره احتیاطی</strong>
-                  <span>
-                    درصدی برای پوشش نوسان مصرف و تأخیر تأمین؛ مقدار پیش‌فرض ۵٪ است.
-                  </span>
-                </div>
-              </div>
+                  <div>
+    <strong>نقطه سفارش</strong>
+  </div>
+  <div>
+    <strong>ذخیره احتیاطی (%)</strong>
+  </div>
+</div>
 
-              {activeWarehouse && (
-                <div className="warehouse-import-summary">
-                  <span>انبار: {activeWarehouse.warehouse_name}</span>
-                  <span>کد انبار: {activeWarehouse.warehouse_code}</span>
-                  <span>
-                    تعداد مواد: {formatNumber(reorderSettings.length)}
-                  </span>
-                </div>
-              )}
-
-              <div className="warehouse-toolbar">
+             {activeWarehouse && (
+  <div className="warehouse-import-summary">
+    <span>مرکز طبخ: {activeCenter?.center_name ?? '—'}</span>
+    <span>کد انبار: {activeWarehouse.warehouse_code}</span>
+    <span>
+      تعداد مواد اولیه: {formatNumber(reorderSettings.length)}
+    </span>
+  </div>
+)}
+              className="warehouse-toolbar">
                 <input
                   type="search"
                   placeholder="جست‌وجوی کد یا نام ماده اولیه..."
