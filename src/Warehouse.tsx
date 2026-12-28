@@ -1,4 +1,3 @@
-```tsx
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from './auth';
 import * as XLSX from 'xlsx';
