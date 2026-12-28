@@ -652,3 +652,124 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== اصلاح چیدمان داشبورد انبار ===== */
+
+.warehouse-stats {
+  gap: 16px;
+  align-items: stretch;
+}
+
+.warehouse-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  min-height: 145px;
+  padding: 20px;
+  gap: 5px;
+}
+
+.warehouse-stat-top {
+  min-height: 34px;
+  gap: 12px;
+  line-height: 1.9;
+}
+
+.warehouse-stat-top > span:first-child {
+  line-height: 2;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.warehouse-stat-card > strong {
+  margin: 12px 0 2px;
+  line-height: 1.7;
+}
+
+.warehouse-stat-card > small {
+  display: block;
+  line-height: 2;
+  font-size: 10px;
+}
+
+/* اطلاعات پایه داشبورد */
+.warehouse-dashboard-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+  direction: rtl;
+}
+
+.warehouse-dashboard-info > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  min-height: 75px;
+  padding: 16px 18px;
+  border: 1px solid #ececef;
+  border-radius: 10px;
+  background: #fafafb;
+}
+
+.warehouse-dashboard-info > div > span {
+  flex-shrink: 0;
+  color: #858991;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 2;
+}
+
+.warehouse-dashboard-info > div > strong {
+  min-width: 0;
+  color: #343941;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.warehouse-panel-heading {
+  margin-bottom: 20px;
+}
+
+.warehouse-panel-heading h3 {
+  line-height: 2;
+}
+
+.warehouse-panel-heading p {
+  line-height: 2;
+}
+
+.warehouse-empty {
+  border-top: 1px solid #f0f0f2;
+  padding-top: 28px;
+}
+
+.warehouse-empty strong {
+  line-height: 2;
+}
+
+.warehouse-empty p {
+  line-height: 2.2;
+}
+
+/* نمایش در موبایل */
+@media (max-width: 600px) {
+  .warehouse-dashboard-info {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .warehouse-dashboard-info > div {
+    min-height: 65px;
+    padding: 13px 14px;
+  }
+
+  .warehouse-stat-card {
+    padding: 13px;
+  }
+}
