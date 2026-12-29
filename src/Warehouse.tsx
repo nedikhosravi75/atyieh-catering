@@ -59,6 +59,28 @@ type ReorderSetting = {
   safety_stock_percent: number;
 };
 
+type ForecastLine = {
+  ingredient_id: string | number;
+  ingredient_code?: string;
+  ingredient_name: string;
+  base_unit?: string | null;
+  unit?: string | null;
+  standard_quantity: number;
+  procurement_requirement: number;
+  available_stock: number;
+  usable_stock: number;
+  procurement_shortfall: number;
+};
+
+type IncompleteAnalysis = {
+  ingredient_id?: string | number;
+  ingredient_code?: string;
+  ingredient_name?: string;
+  reason?: string;
+  message?: string;
+  [key: string]: unknown;
+};
+
 type ImportedRow = {
   code: string;
   name: string;
@@ -102,6 +124,27 @@ function formatNumber(value: number) {
   }).format(value);
 }
 
+function getLocalDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function getCurrentMonthRange() {
+  const now = new Date();
+
+  return {
+    from: getLocalDateValue(
+      new Date(now.getFullYear(), now.getMonth(), 1)
+    ),
+    to: getLocalDateValue(
+      new Date(now.getFullYear(), now.getMonth() + 1, 0)
+    ),
+  };
+}
+
 function Warehouse() {
   const [activeSection, setActiveSection] =
     useState<WarehouseSection>('dashboard');
@@ -115,6 +158,23 @@ function Warehouse() {
 
   const [reorderSettings, setReorderSettings] =
     useState<ReorderSetting[]>([]);
+
+  const initialForecastRange = getCurrentMonthRange();
+
+  const [forecastFrom, setForecastFrom] = useState(
+    initialForecastRange.from
+  );
+  const [forecastTo, setForecastTo] = useState(
+    initialForecastRange.to
+  );
+
+  const [forecastLines, setForecastLines] = useState<ForecastLine[]>([]);
+  const [incompleteAnalysis, setIncompleteAnalysis] =
+    useState<IncompleteAnalysis[]>([]);
+
+  const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastError, setForecastError] = useState('');
+  const [forecastLoaded, setForecastLoaded] = useState(false);
 
   const [projectId, setProjectId] = useState('');
   const [centerId, setCenterId] = useState('');
@@ -508,6 +568,108 @@ function Warehouse() {
     };
   }, [warehouseId]);
 
+  // دریافت پیش‌بینی نیاز مواد اولیه
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadForecast() {
+      if (
+        activeSection !== 'forecast' ||
+        !warehouseId ||
+        !forecastFrom ||
+        !forecastTo
+      ) {
+        return;
+      }
+
+      if (forecastFrom > forecastTo) {
+        setForecastError('تاریخ شروع نباید بعد از تاریخ پایان باشد.');
+        setForecastLines([]);
+        setIncompleteAnalysis([]);
+        setForecastLoaded(false);
+        return;
+      }
+
+      setForecastLoading(true);
+      setForecastError('');
+      setForecastLoaded(false);
+      setForecastLines([]);
+      setIncompleteAnalysis([]);
+
+      try {
+        const params = new URLSearchParams({
+          warehouse_id: warehouseId,
+          from: forecastFrom,
+          to: forecastTo,
+        });
+
+        const response = await apiFetch(
+          `/api/operations/forecast?${params.toString()}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || data.status !== 'success') {
+          throw new Error(
+            data.message || 'دریافت پیش‌بینی نیاز مواد اولیه انجام نشد.'
+          );
+        }
+
+        if (!Array.isArray(data.lines)) {
+          throw new Error('ساختار اطلاعات پیش‌بینی معتبر نیست.');
+        }
+
+        if (!cancelled) {
+          setForecastLines(
+            data.lines.map((item: ForecastLine) => ({
+              ...item,
+              standard_quantity: Number(item.standard_quantity ?? 0),
+              procurement_requirement: Number(
+                item.procurement_requirement ?? 0
+              ),
+              available_stock: Number(item.available_stock ?? 0),
+              usable_stock: Number(item.usable_stock ?? 0),
+              procurement_shortfall: Number(
+                item.procurement_shortfall ?? 0
+              ),
+            }))
+          );
+
+          setIncompleteAnalysis(
+            Array.isArray(data.incomplete_analysis)
+              ? data.incomplete_analysis
+              : []
+          );
+
+          setForecastLoaded(true);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setForecastError(
+            error instanceof Error
+              ? error.message
+              : 'خطا در دریافت اطلاعات پیش‌بینی.'
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setForecastLoading(false);
+        }
+      }
+    }
+
+    loadForecast();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeSection,
+    warehouseId,
+    forecastFrom,
+    forecastTo,
+  ]);
+
   const activeProject = projects.find(
     (project) => project.id === projectId
   );
@@ -897,6 +1059,28 @@ function Warehouse() {
   ).length;
 
   const errorCount = importedRows.length - validCount;
+
+  const forecastTotals = useMemo(
+    () => ({
+      required: forecastLines.reduce(
+        (sum, item) => sum + item.procurement_requirement,
+        0
+      ),
+      available: forecastLines.reduce(
+        (sum, item) => sum + item.available_stock,
+        0
+      ),
+      usable: forecastLines.reduce(
+        (sum, item) => sum + item.usable_stock,
+        0
+      ),
+      shortage: forecastLines.reduce(
+        (sum, item) => sum + item.procurement_shortfall,
+        0
+      ),
+    }),
+    [forecastLines]
+  );
 
   return (
     <div className="warehouse-page" dir="rtl">
@@ -1557,9 +1741,229 @@ function Warehouse() {
             </div>
           )}
 
+          {activeSection === 'forecast' && (
+            <div className="warehouse-panel">
+              <div className="warehouse-panel-heading">
+                <div>
+                  <h3>پیش‌بینی نیاز مواد اولیه</h3>
+                  <p>
+                    محاسبه نیاز مواد بر اساس برنامه غذایی نهایی‌شده،
+                    آنالیز غذاها و موجودی انبار
+                  </p>
+                </div>
+              </div>
+
+              <div className="warehouse-toolbar">
+                <label>
+                  از تاریخ
+                  <input
+                    type="date"
+                    value={forecastFrom}
+                    onChange={(event) =>
+                      setForecastFrom(event.target.value)
+                    }
+                  />
+                </label>
+
+                <label>
+                  تا تاریخ
+                  <input
+                    type="date"
+                    value={forecastTo}
+                    onChange={(event) =>
+                      setForecastTo(event.target.value)
+                    }
+                  />
+                </label>
+              </div>
+
+              {!warehouseId && (
+                <div className="warehouse-warning">
+                  ابتدا پروژه و مرکز دارای انبار فعال را انتخاب کنید.
+                </div>
+              )}
+
+              {forecastError && (
+                <div className="warehouse-warning">
+                  {forecastError}
+                </div>
+              )}
+
+              {forecastLoading && (
+                <div className="warehouse-import-message">
+                  در حال محاسبه نیاز مواد اولیه...
+                </div>
+              )}
+
+              {forecastLoaded && !forecastLoading && (
+                <>
+                  <div className="warehouse-stats">
+                    {[
+                      {
+                        title: 'نیاز تأمین',
+                        value: forecastTotals.required,
+                      },
+                      {
+                        title: 'موجودی انبار',
+                        value: forecastTotals.available,
+                      },
+                      {
+                        title: 'موجودی قابل استفاده',
+                        value: forecastTotals.usable,
+                      },
+                      {
+                        title: 'کسری تأمین',
+                        value: forecastTotals.shortage,
+                      },
+                    ].map((item) => (
+                      <div
+                        className="warehouse-stat-card"
+                        key={item.title}
+                      >
+                        <div className="warehouse-stat-top">
+                          <span>{item.title}</span>
+                        </div>
+                        <strong>{formatNumber(item.value)}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="warehouse-import-summary">
+                    <span>
+                      تعداد مواد دارای محاسبه:
+                      {' '}
+                      {formatNumber(forecastLines.length)}
+                    </span>
+                    <span>
+                      موارد نیازمند بررسی:
+                      {' '}
+                      {formatNumber(incompleteAnalysis.length)}
+                    </span>
+                  </div>
+
+                  <div className="warehouse-table-wrapper">
+                    <table className="warehouse-table">
+                      <thead>
+                        <tr>
+                          <th>ردیف</th>
+                          <th>کد ماده</th>
+                          <th>نام ماده اولیه</th>
+                          <th>واحد</th>
+                          <th>نیاز تأمین</th>
+                          <th>موجودی انبار</th>
+                          <th>موجودی قابل استفاده</th>
+                          <th>کسری تأمین</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {forecastLines.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={8}
+                              className="warehouse-table-empty"
+                            >
+                              برای بازه انتخاب‌شده نیاز قابل محاسبه‌ای
+                              پیدا نشد.
+                            </td>
+                          </tr>
+                        ) : (
+                          forecastLines.map((item, index) => (
+                            <tr key={item.ingredient_id}>
+                              <td>{index + 1}</td>
+                              <td>
+                                <strong>
+                                  {item.ingredient_code || '—'}
+                                </strong>
+                              </td>
+                              <td>{item.ingredient_name}</td>
+                              <td>
+                                {item.base_unit || item.unit || '—'}
+                              </td>
+                              <td>
+                                {formatNumber(
+                                  item.procurement_requirement
+                                )}
+                              </td>
+                              <td>
+                                {formatNumber(item.available_stock)}
+                              </td>
+                              <td>
+                                {formatNumber(item.usable_stock)}
+                              </td>
+                              <td>
+                                {item.procurement_shortfall > 0 ? (
+                                  <span className="warehouse-row-invalid">
+                                    {formatNumber(
+                                      item.procurement_shortfall
+                                    )}
+                                  </span>
+                                ) : (
+                                  <span className="warehouse-row-valid">
+                                    بدون کسری
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {incompleteAnalysis.length > 0 && (
+                    <div className="warehouse-panel">
+                      <div className="warehouse-panel-heading">
+                        <div>
+                          <h3>موارد نیازمند بررسی</h3>
+                          <p>
+                            این موارد به دلیل نقص آنالیز یا اطلاعات واحد
+                            در محاسبه نیاز وارد نشده‌اند.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="warehouse-table-wrapper">
+                        <table className="warehouse-table">
+                          <thead>
+                            <tr>
+                              <th>ردیف</th>
+                              <th>کد ماده</th>
+                              <th>نام ماده اولیه</th>
+                              <th>علت بررسی</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {incompleteAnalysis.map((item, index) => (
+                              <tr
+                                key={`${item.ingredient_id ?? 'item'}-${index}`}
+                              >
+                                <td>{index + 1}</td>
+                                <td>{item.ingredient_code || '—'}</td>
+                                <td>{item.ingredient_name || '—'}</td>
+                                <td>
+                                  {String(
+                                    item.reason ??
+                                    item.message ??
+                                    'اطلاعات نیازمند بررسی است.'
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           {activeSection !== 'dashboard' &&
             activeSection !== 'inventory' &&
-            activeSection !== 'reorder' && (
+            activeSection !== 'reorder' &&
+            activeSection !== 'forecast' && (
               <div className="warehouse-panel">
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">◷</span>
