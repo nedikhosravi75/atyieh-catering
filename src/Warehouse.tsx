@@ -1060,28 +1060,6 @@ function Warehouse() {
 
   const errorCount = importedRows.length - validCount;
 
-  const forecastTotals = useMemo(
-    () => ({
-      required: forecastLines.reduce(
-        (sum, item) => sum + item.procurement_requirement,
-        0
-      ),
-      available: forecastLines.reduce(
-        (sum, item) => sum + item.available_stock,
-        0
-      ),
-      usable: forecastLines.reduce(
-        (sum, item) => sum + item.usable_stock,
-        0
-      ),
-      shortage: forecastLines.reduce(
-        (sum, item) => sum + item.procurement_shortfall,
-        0
-      ),
-    }),
-    [forecastLines]
-  );
-
   return (
     <div className="warehouse-page" dir="rtl">
       <section className="warehouse-heading">
@@ -1798,35 +1776,39 @@ function Warehouse() {
               {forecastLoaded && !forecastLoading && (
                 <>
                   <div className="warehouse-stats">
-                    {[
-                      {
-                        title: 'نیاز تأمین',
-                        value: forecastTotals.required,
-                      },
-                      {
-                        title: 'موجودی انبار',
-                        value: forecastTotals.available,
-                      },
-                      {
-                        title: 'موجودی قابل استفاده',
-                        value: forecastTotals.usable,
-                      },
-                      {
-                        title: 'کسری تأمین',
-                        value: forecastTotals.shortage,
-                      },
-                    ].map((item) => (
-                      <div
-                        className="warehouse-stat-card"
-                        key={item.title}
-                      >
-                        <div className="warehouse-stat-top">
-                          <span>{item.title}</span>
-                        </div>
-                        <strong>{formatNumber(item.value)}</strong>
-                      </div>
-                    ))}
-                  </div>
+  {[
+    {
+      title: 'مواد دارای نیاز',
+      value: forecastLines.length,
+    },
+    {
+      title: 'اقلام دارای کسری',
+      value: forecastLines.filter(
+        (item) => item.procurement_shortfall > 0
+      ).length,
+    },
+    {
+      title: 'اقلام بدون کسری',
+      value: forecastLines.filter(
+        (item) => item.procurement_shortfall <= 0
+      ).length,
+    },
+    {
+      title: 'موارد نیازمند بررسی',
+      value: incompleteAnalysis.length,
+    },
+  ].map((item) => (
+    <div
+      className="warehouse-stat-card"
+      key={item.title}
+    >
+      <div className="warehouse-stat-top">
+        <span>{item.title}</span>
+      </div>
+      <strong>{formatNumber(item.value)}</strong>
+    </div>
+  ))}
+</div>
 
                   <div className="warehouse-import-summary">
                     <span>
