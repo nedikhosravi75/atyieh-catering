@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from './auth';
 import * as XLSX from 'xlsx';
+
+import DatePicker from 'react-multi-date-picker';
+import DateObject from 'react-date-object';
+import persian from 'react-date-object/calendars/persian';
+import persian_fa from 'react-date-object/locales/persian_fa';
+import gregorian from 'react-date-object/calendars/gregorian';
+
 import './Warehouse.css';
 
 type WarehouseSection =
@@ -1731,29 +1738,63 @@ function Warehouse() {
                 </div>
               </div>
 
-              <div className="warehouse-toolbar">
-                <label>
-                  از تاریخ
-                  <input
-                    type="date"
-                    value={forecastFrom}
-                    onChange={(event) =>
-                      setForecastFrom(event.target.value)
-                    }
-                  />
-                </label>
+        
+<div className="warehouse-toolbar">
+  <label>
+    از تاریخ
+    <DatePicker
+      value={
+        forecastFrom
+          ? new DateObject({
+              date: forecastFrom,
+              calendar: gregorian,
+            }).convert(persian, persian_fa)
+          : null
+      }
+      calendar={persian}
+      locale={persian_fa}
+      calendarPosition="bottom-right"
+      format="YYYY/MM/DD"
+      onChange={(date) => {
+        if (!date) {
+          setForecastFrom('');
+          return;
+        }
 
-                <label>
-                  تا تاریخ
-                  <input
-                    type="date"
-                    value={forecastTo}
-                    onChange={(event) =>
-                      setForecastTo(event.target.value)
-                    }
-                  />
-                </label>
-              </div>
+        const gregorianDate = date.convert(gregorian);
+        setForecastFrom(gregorianDate.format('YYYY-MM-DD'));
+      }}
+    />
+  </label>
+
+  <label>
+    تا تاریخ
+    <DatePicker
+      value={
+        forecastTo
+          ? new DateObject({
+              date: forecastTo,
+              calendar: gregorian,
+            }).convert(persian, persian_fa)
+          : null
+      }
+      calendar={persian}
+      locale={persian_fa}
+      calendarPosition="bottom-right"
+      format="YYYY/MM/DD"
+      onChange={(date) => {
+        if (!date) {
+          setForecastTo('');
+          return;
+        }
+
+        const gregorianDate = date.convert(gregorian);
+        setForecastTo(gregorianDate.format('YYYY-MM-DD'));
+      }}
+    />
+  </label>
+</div>
+
 
               {!warehouseId && (
                 <div className="warehouse-warning">
