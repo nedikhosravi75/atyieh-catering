@@ -1132,11 +1132,11 @@ function Warehouse() {
 
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">▥</span>
-                  <strong>دفتر موجودی در انتظار ثبت اسناد انبار است</strong>
-                  <p>
-                    اطلاعات موجودی واقعی پس از ثبت اسناد افتتاحیه،
-                    رسید و حواله نمایش داده خواهد شد.
-                  </p>
+                  <strong>موجودی اولیه تمام مواد صفر است</strong>
+<p>
+  موجودی واقعی پس از انجام انبارگردانی و ورود فایل اکسل ثبت خواهد شد.
+  پیش‌بینی نیاز مواد اولیه بر اساس برنامه غذایی و آنالیز غذاها محاسبه می‌شود.
+</p>
                   <button
                     className="warehouse-primary-button"
                     onClick={() => setActiveSection('reorder')}
@@ -1198,8 +1198,8 @@ function Warehouse() {
                   دانلود قالب استاندارد اکسل
                 </button>
                 <span>
-                  ورود فایل فقط برای پیش‌نمایش و کنترل اطلاعات است و
-                  موجودی دیتابیس را تغییر نمی‌دهد.
+                  ورود فایل در این مرحله فقط برای پیش‌نمایش و کنترل اطلاعات است.
+ثبت موجودی واقعی پس از تأیید انبارگردانی انجام خواهد شد.
                 </span>
               </div>
 
@@ -1329,8 +1329,12 @@ function Warehouse() {
                           <td><strong>{item.ingredient_code}</strong></td>
                           <td>{item.ingredient_name}</td>
                           <td>{item.unit || '—'}</td>
-                          <td>—</td>
-                          <td>در انتظار ثبت موجودی</td>
+                          <td>{formatNumber(0)}</td>
+<td>
+  <span className="warehouse-row-valid">
+    در انتظار انبارگردانی
+  </span>
+</td>
                         </tr>
                       ))
                     )}
