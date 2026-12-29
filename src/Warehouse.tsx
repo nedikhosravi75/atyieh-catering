@@ -1795,7 +1795,23 @@ function Warehouse() {
   </label>
 </div>
 
-
+{warehouseId && forecastLoaded && !forecastLoading && (
+  <div className="warehouse-toolbar">
+    <button
+      className="warehouse-primary-button"
+      disabled={
+        forecastLines.filter(
+          (item) => item.procurement_shortfall > 0
+        ).length === 0
+      }
+      onClick={() => {
+        setActiveSection('purchases');
+      }}
+    >
+      انتقال اقلام کسری به درخواست خرید
+    </button>
+  </div>
+)}
               {!warehouseId && (
                 <div className="warehouse-warning">
                   ابتدا پروژه و مرکز دارای انبار فعال را انتخاب کنید.
@@ -1982,11 +1998,33 @@ function Warehouse() {
               )}
             </div>
           )}
+{activeSection === 'purchases' && (
+  <div className="warehouse-panel">
+    <div className="warehouse-panel-heading">
+      <div>
+        <h3>درخواست‌های خرید</h3>
+        <p>
+          مدیریت کسری مواد اولیه، اصلاح مقادیر پیشنهادی و ارسال درخواست
+          برای تأیید مدیر پروژه
+        </p>
+      </div>
+    </div>
 
+    <div className="warehouse-empty">
+      <span className="warehouse-empty-icon">🛒</span>
+      <strong>هنوز درخواستی ثبت نشده است</strong>
+      <p>
+        پس از انتقال اقلام دارای کسری از بخش پیش‌بینی نیاز مواد اولیه،
+        درخواست خرید در این قسمت نمایش داده می‌شود.
+      </p>
+    </div>
+  </div>
+)}
           {activeSection !== 'dashboard' &&
             activeSection !== 'inventory' &&
             activeSection !== 'reorder' &&
-            activeSection !== 'forecast' && (
+            activeSection !== 'forecast' && 
+            activeSection !== 'purchases' && (
               <div className="warehouse-panel">
                 <div className="warehouse-empty">
                   <span className="warehouse-empty-icon">◷</span>
